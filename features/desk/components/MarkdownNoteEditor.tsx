@@ -15,6 +15,7 @@ import type { DeskEditorEvent, DeskEditorState } from '../model';
 import type { MarkdownCommand } from '../markdown';
 import { applyMarkdownCommand } from '../markdown';
 import { SaveStatus } from './SaveStatus';
+import { MarkdownRenderer } from '@/components/lesson/MarkdownRenderer';
 
 interface MarkdownNoteEditorProps {
   state: DeskEditorState;
@@ -68,60 +69,10 @@ export function MarkdownNoteEditor({
     });
   };
 
-  // Simple, secure, zero-dependency Markdown renderer for preview mode
-  const renderSimpleMarkdown = (content: string) => {
-    if (!content.trim()) {
-      return (
-        <p className="text-neutral-400 italic">Empty note. Type some content in Edit mode.</p>
-      );
-    }
-
-    const lines = content.split('\n');
-    return lines.map((line, idx) => {
-      if (line.startsWith('## ')) {
-        return (
-          <h2 key={idx} className="text-xl font-bold text-neutral-900 dark:text-neutral-100 mt-4 mb-2">
-            {line.slice(3)}
-          </h2>
-        );
-      }
-      if (line.startsWith('# ')) {
-        return (
-          <h1 key={idx} className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mt-5 mb-3">
-            {line.slice(2)}
-          </h1>
-        );
-      }
-      if (line.startsWith('- ')) {
-        return (
-          <li key={idx} className="ml-5 list-disc text-neutral-700 dark:text-neutral-300 my-0.5">
-            {line.slice(2)}
-          </li>
-        );
-      }
-      if (/^\d+\.\s/.test(line)) {
-        const itemText = line.replace(/^\d+\.\s/, '');
-        return (
-          <li key={idx} className="ml-5 list-decimal text-neutral-700 dark:text-neutral-300 my-0.5">
-            {itemText}
-          </li>
-        );
-      }
-      if (!line.trim()) {
-        return <div key={idx} className="h-3" />;
-      }
-      return (
-        <p key={idx} className="text-neutral-800 dark:text-neutral-200 my-1 leading-relaxed">
-          {line}
-        </p>
-      );
-    });
-  };
-
   return (
-    <div className={`flex flex-col h-full bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-sm ${className}`}>
+    <div className={`flex flex-col h-full bg-white rounded-2xl border border-neutral-200 shadow-sm ${className}`}>
       {/* Top Header Row: Title & Save Status */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-neutral-200 dark:border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-neutral-200">
         <div className="flex-1 min-w-0">
           <input
             type="text"
@@ -130,60 +81,60 @@ export function MarkdownNoteEditor({
             readOnly={readOnly}
             placeholder="Untitled note"
             aria-label="Note title"
-            className="w-full text-xl sm:text-2xl font-semibold bg-transparent text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-md px-1 py-0.5"
+            className="w-full text-xl sm:text-2xl font-semibold bg-transparent text-neutral-900 placeholder-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] rounded-md px-1 py-1 min-h-[44px]"
           />
         </div>
-        <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+        <div className="flex flex-wrap items-center gap-3 shrink-0 self-end sm:self-center">
           <SaveStatus
             saveState={state.saveState}
             errorMessage={state.errorMessage}
             onRetry={onRetrySave}
           />
-          {/* Mode toggle */}
-          <div className="inline-flex rounded-lg p-0.5 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700">
+          {/* Mode toggle with 44x44px touch targets on mobile */}
+          <div className="inline-flex rounded-xl p-1 bg-neutral-100 border border-neutral-200">
             <button
               type="button"
               onClick={() => setViewMode('edit')}
               aria-label="Switch to edit mode"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md min-h-[36px] sm:min-h-[32px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg min-h-[44px] min-w-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] ${
                 viewMode === 'edit'
-                  ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                  : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Edit3 className="w-4 h-4" aria-hidden="true" />
               <span>Edit</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('preview')}
               aria-label="Switch to preview mode"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md min-h-[36px] sm:min-h-[32px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg min-h-[44px] min-w-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] ${
                 viewMode === 'preview'
-                  ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                  : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                  ? 'bg-white text-neutral-900 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              <Eye className="w-4 h-4" aria-hidden="true" />
               <span>Preview</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Markdown Toolbar (visible in edit mode) */}
+      {/* Markdown Toolbar (visible in edit mode) with 44x44px touch targets */}
       {viewMode === 'edit' && !readOnly && (
         <div
           role="toolbar"
           aria-label="Markdown formatting"
-          className="flex items-center gap-1 px-4 py-2 bg-neutral-50/75 dark:bg-neutral-900/50 border-b border-neutral-200 dark:border-neutral-800 overflow-x-auto"
+          className="flex items-center gap-1 px-4 py-2 bg-neutral-50 border-b border-neutral-200 overflow-x-auto"
         >
           <button
             type="button"
             onClick={() => handleToolbarCommand('heading')}
             title="Heading"
             aria-label="Heading"
-            className="p-2 sm:p-1.5 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="p-2 rounded-lg text-neutral-700 hover:bg-neutral-200 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8]"
           >
             <Heading2 className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -192,7 +143,7 @@ export function MarkdownNoteEditor({
             onClick={() => handleToolbarCommand('bold')}
             title="Bold"
             aria-label="Bold"
-            className="p-2 sm:p-1.5 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="p-2 rounded-lg text-neutral-700 hover:bg-neutral-200 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8]"
           >
             <Bold className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -201,7 +152,7 @@ export function MarkdownNoteEditor({
             onClick={() => handleToolbarCommand('italic')}
             title="Italic"
             aria-label="Italic"
-            className="p-2 sm:p-1.5 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="p-2 rounded-lg text-neutral-700 hover:bg-neutral-200 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8]"
           >
             <Italic className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -210,17 +161,17 @@ export function MarkdownNoteEditor({
             onClick={() => handleToolbarCommand('code')}
             title="Code"
             aria-label="Code"
-            className="p-2 sm:p-1.5 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="p-2 rounded-lg text-neutral-700 hover:bg-neutral-200 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8]"
           >
             <Code className="w-4 h-4" aria-hidden="true" />
           </button>
-          <div className="w-px h-5 bg-neutral-300 dark:bg-neutral-700 mx-1" aria-hidden="true" />
+          <div className="w-px h-6 bg-neutral-300 mx-1" aria-hidden="true" />
           <button
             type="button"
             onClick={() => handleToolbarCommand('unordered-list')}
             title="Unordered list"
             aria-label="Unordered list"
-            className="p-2 sm:p-1.5 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="p-2 rounded-lg text-neutral-700 hover:bg-neutral-200 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8]"
           >
             <List className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -229,7 +180,7 @@ export function MarkdownNoteEditor({
             onClick={() => handleToolbarCommand('ordered-list')}
             title="Ordered list"
             aria-label="Ordered list"
-            className="p-2 sm:p-1.5 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="p-2 rounded-lg text-neutral-700 hover:bg-neutral-200 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8]"
           >
             <ListOrdered className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -246,11 +197,15 @@ export function MarkdownNoteEditor({
             readOnly={readOnly}
             placeholder="Write your study notes in Markdown..."
             aria-label="Note content"
-            className="w-full h-full min-h-[300px] resize-none bg-transparent text-neutral-800 dark:text-neutral-200 leading-relaxed font-sans placeholder-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-md p-1"
+            className="w-full h-full min-h-[300px] resize-none bg-transparent text-neutral-900 leading-relaxed font-sans placeholder-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] rounded-md p-1"
           />
         ) : (
-          <div className="prose dark:prose-invert max-w-none">
-            {renderSimpleMarkdown(state.markdown)}
+          <div className="w-full">
+            {!state.markdown?.trim() ? (
+              <p className="text-neutral-400 italic">Empty note. Type some content in Edit mode.</p>
+            ) : (
+              <MarkdownRenderer text={state.markdown} theme="light" />
+            )}
           </div>
         )}
       </div>

@@ -60,17 +60,17 @@ export function DeskWorkspace({
   return (
     <div className={`flex flex-col h-full w-full max-w-6xl mx-auto px-2 sm:px-4 py-2 sm:py-4 gap-3 ${className}`}>
       {/* Top Workspace Navigation Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-neutral-200 dark:border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-200">
         <div className="flex items-center gap-2">
           <Link
             href="/desk"
-            className="p-1.5 -ml-1 rounded-lg text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="p-2 -ml-1 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] min-h-[44px] min-w-[44px] flex items-center justify-center"
             aria-label="Back to Desk"
           >
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </Link>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+            <h1 className="text-base sm:text-lg font-semibold text-neutral-900 truncate">
               {workspace.title || 'Untitled workspace'}
             </h1>
             <p className="text-xs text-neutral-500 truncate">
@@ -79,11 +79,11 @@ export function DeskWorkspace({
           </div>
         </div>
 
-        {/* Tab Strip */}
+        {/* Tab Strip with 44x44px mobile touch targets */}
         <nav
           role="tablist"
           aria-label="Study tool tabs"
-          className="flex items-center gap-1 p-1 bg-neutral-100 dark:bg-neutral-800 rounded-xl overflow-x-auto"
+          className="flex items-center gap-1.5 p-1 bg-neutral-100 rounded-xl overflow-x-auto"
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.key;
@@ -96,10 +96,10 @@ export function DeskWorkspace({
                 aria-controls={`workspace-tabpanel-${tab.key}`}
                 id={`workspace-tab-${tab.key}`}
                 onClick={() => onTabChange(tab.key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap min-h-[36px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap min-h-[44px] min-w-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] ${
                   isActive
-                    ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                    ? 'bg-white text-neutral-900 shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-900'
                 }`}
               >
                 {tab.icon}
@@ -120,15 +120,15 @@ export function DeskWorkspace({
         {activeTab === 'note' ? (
           children
         ) : (
-          <div className="h-full min-h-[360px] flex flex-col items-center justify-center p-8 text-center rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/20 space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-neutral-400">
+          <div className="h-full min-h-[360px] flex flex-col items-center justify-center p-8 text-center rounded-2xl border border-dashed border-neutral-200 bg-neutral-50/50 space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-neutral-100 flex items-center justify-center text-neutral-400">
               {activeTab === 'summary' && <AlignLeft className="w-6 h-6" />}
               {activeTab === 'flashcards' && <Layers className="w-6 h-6" />}
               {activeTab === 'quiz' && <HelpCircle className="w-6 h-6" />}
               {activeTab === 'tutor' && <MessageSquare className="w-6 h-6" />}
             </div>
             <div className="space-y-1">
-              <h2 className="text-base font-semibold text-neutral-800 dark:text-neutral-200">
+              <h2 className="text-base font-semibold text-neutral-800">
                 {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}: Not created yet
               </h2>
               <p className="text-sm text-neutral-500 max-w-sm">
@@ -139,7 +139,7 @@ export function DeskWorkspace({
               <button
                 type="button"
                 onClick={() => onTabChange('note')}
-                className="px-4 py-2 rounded-xl text-xs font-medium bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 hover:bg-neutral-300 dark:hover:bg-neutral-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-neutral-200 text-neutral-800 hover:bg-neutral-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] min-h-[44px] inline-flex items-center justify-center"
               >
                 Return to {noteLabel}
               </button>

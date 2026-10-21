@@ -44,6 +44,10 @@ test('DESIGN_SYSTEM.md requires existing logo, responsive behavior, visible focu
   assert.match(designContent, /responsive/i, 'Design system must require responsive behavior');
   assert.match(designContent, /visible focus|focus-visible/i, 'Design system must require visible focus');
   assert.match(designContent, /reduced-motion|prefers-reduced-motion/i, 'Design system must require reduced motion support');
+  assert.match(designContent, /#6949a8/i, 'Design system must specify primary purple #6949a8');
+  assert.match(designContent, /Poppins/i, 'Design system must specify Poppins typography');
+  assert.match(designContent, /dark mode.*deferred/i, 'Design system must state that dark mode is deferred');
+  assert.match(designContent, /44×44|44x44/i, 'Design system must specify 44px mobile touch target rule');
   assert.match(designContent, /docs\/superpowers\/specs\/2026-10-21-omnave-study-desk-design\.md/, 'Should reference approved spec');
 });
 
