@@ -68,3 +68,16 @@ test('SaveStatus handles all six SaveState states with accessible feedback, ligh
   // Light-only: no dark: classes
   assert.doesNotMatch(source, /dark:/, 'Must be light-only with no dark: variants');
 });
+
+test('Desk components are reduced-motion safe for all spatial hover transforms', async () => {
+  const landingSource = await readComponent('features/desk/components/DeskLanding.tsx');
+  // Check that scale-105 is accompanied by motion-reduce:transform-none
+  assert.match(landingSource, /motion-reduce:transform-none/, 'Scale and translation must be suppressed under reduced motion');
+  // Check that translation has motion-reduce:transform-none
+  assert.match(landingSource, /-translate-x-1[\s\S]*?motion-reduce:transform-none/, 'Plus icon translation must be suppressed under reduced motion');
+  // Check that spinners have motion-reduce:animate-none
+  assert.match(landingSource, /animate-spin[\s\S]*?motion-reduce:animate-none/, 'Spinners must disable rotation under reduced motion');
+
+  const statusSource = await readComponent('features/desk/components/SaveStatus.tsx');
+  assert.match(statusSource, /animate-spin[\s\S]*?motion-reduce:animate-none/, 'SaveStatus spinner must disable rotation under reduced motion');
+});

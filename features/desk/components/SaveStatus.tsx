@@ -30,7 +30,7 @@ export function SaveStatus({
     },
     saving: {
       label: 'Saving...',
-      icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-500" aria-hidden="true" />,
+      icon: <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none text-neutral-500" aria-hidden="true" />,
       style: 'text-neutral-500',
     },
     offline: {

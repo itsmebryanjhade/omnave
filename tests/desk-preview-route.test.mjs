@@ -8,34 +8,41 @@ async function readComponent(relativePath) {
   return readFile(new URL(relativePath, repoRoot), 'utf8');
 }
 
-test('Desk preview page exists and is disabled in production', async () => {
-  const source = await readComponent('app/desk/preview/page.tsx');
-  assert.match(source, /notFound\(\)/, 'Must call notFound() in production');
-  assert.match(source, /NODE_ENV === ['"]production['"]/, 'Must check for production environment');
+test('Desk preview page is a Server Component with production guard', async () => {
+  const pageSource = await readComponent('app/desk/preview/page.tsx');
+  // Must NOT be a Client Component
+  assert.doesNotMatch(pageSource, /['"]use client['"]/, 'page.tsx must be a Server Component with no "use client"');
+  // Production guard
+  assert.match(pageSource, /notFound\(\)/, 'Must call notFound() in production');
+  assert.match(pageSource, /NODE_ENV === ['"]production['"]/, 'Must check for production environment');
+  // Mounts client component
+  assert.match(pageSource, /<DeskPreviewClient\s*\/>/, 'Must delegate rendering to DeskPreviewClient');
 });
 
-test('Desk preview page mounts DeskLanding with realistic recent-workspace data', async () => {
-  const source = await readComponent('app/desk/preview/page.tsx');
-  assert.match(source, /DeskLanding/, 'Must mount DeskLanding');
-  assert.match(source, /recent/i, 'Must supply recent workspaces');
+test('DeskPreviewClient is a Client Component mounting DeskLanding with realistic data', async () => {
+  const clientSource = await readComponent('app/desk/preview/DeskPreviewClient.tsx');
+  assert.match(clientSource, /['"]use client['"]/, 'DeskPreviewClient.tsx must be a Client Component');
+  assert.match(clientSource, /DeskLanding/, 'Must mount DeskLanding');
+  assert.match(clientSource, /MOCK_RECENT_WORKSPACES|recent/i, 'Must supply realistic recent workspaces');
 });
 
-test('Desk preview page mounts DeskWorkspace and all tool tabs', async () => {
-  const source = await readComponent('app/desk/preview/page.tsx');
-  assert.match(source, /DeskWorkspace/, 'Must mount DeskWorkspace');
-  assert.match(source, /summary/i, 'Must support Summary tab');
-  assert.match(source, /flashcards/i, 'Must support Flashcards tab');
-  assert.match(source, /quiz/i, 'Must support Quiz tab');
-  assert.match(source, /tutor/i, 'Must support Tutor tab');
+test('DeskPreviewClient mounts DeskWorkspace and all tool tabs', async () => {
+  const clientSource = await readComponent('app/desk/preview/DeskPreviewClient.tsx');
+  assert.match(clientSource, /DeskWorkspace/, 'Must mount DeskWorkspace');
+  assert.match(clientSource, /['"]note['"]/i, 'Must support Note tab');
+  assert.match(clientSource, /['"]summary['"]/i, 'Must support Summary tab');
+  assert.match(clientSource, /['"]flashcards['"]/i, 'Must support Flashcards tab');
+  assert.match(clientSource, /['"]quiz['"]/i, 'Must support Quiz tab');
+  assert.match(clientSource, /['"]tutor['"]/i, 'Must support Tutor tab');
 });
 
-test('Desk preview page showcases MarkdownNoteEditor across all save states', async () => {
-  const source = await readComponent('app/desk/preview/page.tsx');
-  assert.match(source, /MarkdownNoteEditor/, 'Must mount MarkdownNoteEditor');
-  assert.match(source, /saved/);
-  assert.match(source, /dirty/);
-  assert.match(source, /saving/);
-  assert.match(source, /offline/);
-  assert.match(source, /conflict/);
-  assert.match(source, /error/);
+test('DeskPreviewClient showcases MarkdownNoteEditor across all save states', async () => {
+  const clientSource = await readComponent('app/desk/preview/DeskPreviewClient.tsx');
+  assert.match(clientSource, /MarkdownNoteEditor/, 'Must mount MarkdownNoteEditor');
+  assert.match(clientSource, /saved/);
+  assert.match(clientSource, /dirty/);
+  assert.match(clientSource, /saving/);
+  assert.match(clientSource, /offline/);
+  assert.match(clientSource, /conflict/);
+  assert.match(clientSource, /error/);
 });

@@ -36,7 +36,8 @@ Poppins (`var(--font-poppins)`, `sans-serif`) is the mandatory font family acros
 ### Canvas & Surfaces
 - `--omnave-canvas`: `#FFFFFF` — Primary application background.
 - `--omnave-surface`: `#FFFFFF` — Bento card and panel surface.
-- `--omnave-surface-secondary`: `#F9FAFB` / `#F5F5F5` — Soft container backgrounds, toolbar fills.
+- `--omnave-surface-secondary`: `#FFFFFF` — Secondary surface token from `app/globals.css`.
+- **Soft Container & Toolbar Fills:** `bg-neutral-50` (`#FAFAFA`) and `bg-neutral-100` (`#F5F5F5`) utility classes are used for secondary container backgrounds, toolbar fills, and segmented control wells.
 
 ### Text Tokens
 - `--omnave-text-primary`: `#000000` (neutral-900) — Primary high-contrast headings and body text.
@@ -107,3 +108,4 @@ Authoritative layout spacing tokens from `tailwind.config.ts`:
   };
   ```
 - **Reduced Motion Fallback:** Check `prefers-reduced-motion`. When reduced motion is requested, suppress all spatial translations (`x`, `y`, `scale`) and rely solely on gentle opacity transitions (`duration: 0.15`) without layout shift.
+- **No Spatial Transforms under Reduced Motion:** Interactive controls must apply `motion-reduce:transform-none` and `motion-reduce:transition-none` to any hover scale, translate, or movement so reduced-motion users never receive icon scaling or arrow/plus translation.

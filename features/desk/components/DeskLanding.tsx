@@ -46,16 +46,16 @@ export function DeskLanding({
           disabled={creating}
           className="group relative flex flex-col items-start p-6 bg-white rounded-2xl border border-neutral-200 hover:border-[#6949a8]/50 hover:shadow-md transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] min-h-[140px] disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <div className="w-11 h-11 rounded-xl bg-purple-50 text-[#6949a8] flex items-center justify-center mb-4 transition-transform group-hover:scale-105">
+          <div className="w-11 h-11 rounded-xl bg-purple-50 text-[#6949a8] flex items-center justify-center mb-4 transition-transform group-hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none">
             {creating ? (
-              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+              <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : (
               <FileText className="w-5 h-5" aria-hidden="true" />
             )}
           </div>
           <span className="font-semibold text-neutral-900 text-lg mb-1 flex items-center gap-1.5">
             New note
-            <Plus className="w-4 h-4 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-[#6949a8]" />
+            <Plus className="w-4 h-4 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-[#6949a8] motion-reduce:transform-none motion-reduce:transition-opacity" />
           </span>
           <span className="text-sm text-neutral-500">
             Start a fresh Markdown note with instant autosave.
@@ -67,7 +67,7 @@ export function DeskLanding({
           href="/upload"
           className="group relative flex flex-col items-start p-6 bg-white rounded-2xl border border-neutral-200 hover:border-[#6949a8]/50 hover:shadow-md transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] min-h-[140px]"
         >
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 transition-transform group-hover:scale-105">
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 transition-transform group-hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none">
             <Upload className="w-5 h-5" aria-hidden="true" />
           </div>
           <span className="font-semibold text-neutral-900 text-lg mb-1 flex items-center gap-1.5">
@@ -83,7 +83,7 @@ export function DeskLanding({
           href="/library"
           className="group relative flex flex-col items-start p-6 bg-white rounded-2xl border border-neutral-200 hover:border-[#6949a8]/50 hover:shadow-md transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8] min-h-[140px]"
         >
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4 transition-transform group-hover:scale-105">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4 transition-transform group-hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none">
             <BookOpen className="w-5 h-5" aria-hidden="true" />
           </div>
           <span className="font-semibold text-neutral-900 text-lg mb-1 flex items-center gap-1.5">
