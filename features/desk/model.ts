@@ -1,4 +1,4 @@
-import type { NoteSource, SaveState } from './types.ts';
+import type { NoteSource, SaveState } from './types';
 
 export interface DeskEditorState {
   note: NoteSource;
