@@ -7,7 +7,7 @@ import {
   normalizeEmailOtp,
 } from '../lib/auth/emailOtp.ts';
 
-const source = await readFile(new URL('../components/AuthModal.tsx', import.meta.url), 'utf8');
+const source = await readFile(new URL('../components/auth/AuthForm.tsx', import.meta.url), 'utf8');
 
 test('a completed OTP waits for an explicit form submission', () => {
   assert.doesNotMatch(

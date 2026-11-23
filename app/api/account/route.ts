@@ -3,6 +3,8 @@ import { apiError } from '@/lib/api-response';
 import { correlationHeaders, getCorrelationId, recordOperationalEvent } from '@/lib/observability';
 import { AuthenticationError, requireAuthenticatedUser } from '@/utils/supabase/server';
 import { supabaseServer } from '@/utils/supabase/server-backend';
+import { removeAccountTransfers } from '@/features/desk/server/transferCleanup';
+import { accountObjectStore } from '@/features/desk/server/transferAdminStore';
 
 export async function DELETE(request: Request) {
   const requestId = getCorrelationId(request);
@@ -23,9 +25,12 @@ export async function DELETE(request: Request) {
       if (error) throw new Error(`STORAGE_ACCOUNT_CLEANUP_FAILED:${error.message}`);
     }
 
+    // Transfer files are separate from study materials; a failure here stops the deletion so nothing is left behind.
+    const transferFiles = await removeAccountTransfers(accountObjectStore, user.id);
+
     await recordOperationalEvent({
       correlationId: requestId, source: 'api', eventName: 'account.deletion',
-      status: 'started', userId: user.id, metadata: { sourceFiles: paths.length },
+      status: 'started', userId: user.id, metadata: { sourceFiles: paths.length, transferFiles },
     });
     const { error: deletionError } = await supabaseServer.auth.admin.deleteUser(user.id, false);
     if (deletionError) throw deletionError;

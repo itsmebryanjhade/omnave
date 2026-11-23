@@ -1,5 +1,7 @@
 # Study Desk Foundation and Manual Notes Implementation Plan
 
+> **Scope update — 2026-11-13:** This is the historical hosted-foundation slice. Its tasks/evidence remain preserved; cached drafts and authenticated APIs do not certify full offline use. Follow [the current roadmap](../../../tasks/plan.md), [current specification](../specs/2026-10-21-omnave-study-desk-design.md), and [O1 offline plan](2026-11-13-offline-notes-and-startup.md) for new work. Do not restart completed hosted tasks or follow this document's older delivery assumptions over the revised roadmap.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Establish Omnave's permanent product, design, and engineering rules, then ship the first complete Study Desk slice: responsive navigation plus user-owned manual notes with safe autosave.
@@ -532,14 +534,4 @@ git commit -m "docs: verify Study Desk manual notes slice"
 
 ## Subsequent Plans
 
-After this plan ships and is reviewed, create separate implementation plans in this order:
-
-1. Manual flashcards and review sessions
-2. Manual quizzes and attempts
-3. Unified Library relationships and search
-4. AnyDoc compatibility spike and universal ingestion
-5. Optional AI generation, draft review, and credit settlement
-6. Real progress tracking
-7. Upload/lesson compatibility migration and final responsive/motion polish
-
-Do not combine these into the current execution branch. Each plan must begin from the stable contracts produced by this slice and ship independently testable behavior.
+The original subsequent hosted slices were manual flashcards, manual quizzes, Library, and AnyDoc; their implementations and recorded progress remain in their dated plans. The execution order is now maintained in [tasks/plan.md](../../../tasks/plan.md) and [tasks/todo.md](../../../tasks/todo.md): local notes/startup, early model/packaging feasibility, local import/manual study, qualified local generation, portable materials/optional cloud assistance, opt-in sync/Progress, and release qualification. Do not treat hosted completion as offline completion or introduce bulk legacy migration.

@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Source revision check</title>
+<h1>Source revision check</h1><p>Synthetic local notes and replies only. No AI requests or credits.</p>
+<button id="run">Run revision storage checks</button><p role="status" id="status">Ready</p><ol id="results"></ol><div id="links"></div>
+<script type="importmap">{}</script><script type="module">
+import {getOrCreateLocalLibraryId,openLocalNotes} from '/features/desk/storage/localNotes.ts';
+import {transaction} from '#local-db';
+import {LocalNoteError} from '#note-model';
+import {subscribeWorkspaceChanges} from '#workspace-events';
+import {refsForSources,loadSourceRevisions,sourceRevisionKey} from '#source-revisions';
+import {planStudyGeneration} from '#study-generation';
+import {parsePackage} from '#parse-package';
+const assert=(value,message)=>{if(!value)throw new Error(message);};
+const check=async(name,fn)=>{const li=document.createElement('li');try{await fn();li.textContent='PASS: '+name;}catch(error){li.textContent='FAIL: '+name+': '+error.message;throw error;}finally{document.querySelector('#results').append(li);}};
+document.querySelector('#run').onclick=async()=>{
+ document.querySelector('#run').disabled=true;
+ let unsubscribe;
+ try{
+  const libraryId=await getOrCreateLocalLibraryId(),notes=await openLocalNotes(libraryId);
+  const alpha=await notes.createNoteWorkspace({title:'Revision check Alpha',markdown:'The cell membrane controls movement into and out of cells. Cells are the basic units of life.'});
+  const beta=await notes.createNoteWorkspace({title:'Revision check Beta',markdown:'Mitochondria release usable energy from nutrients. DNA stores genetic information in cells.'});
+  const snapshot=w=>({workspaceId:w.id,noteId:w.note.id,title:w.title,text:w.note.markdown,version:w.note.version,method:'ai'});
+  const source={...snapshot(alpha),additionalSources:[snapshot(beta)]};
+  let notifications=0;unsubscribe=subscribeWorkspaceChanges(()=>notifications++);
+  await check('only committed workspace transactions announce revision changes',async()=>{
+   await notes.getWorkspace(alpha.id);assert(notifications===0,'read announced a change');
+   try{await transaction(['workspaces'],'readwrite',(tx,result,abort)=>{tx.objectStore('workspaces').put({...alpha,libraryId,title:'MUST NOT SAVE'});abort(new LocalNoteError('VERIFICATION_ABORT','Intentional verification abort'));});throw new Error('abort should fail');}catch(error){assert(error.code==='VERIFICATION_ABORT','unexpected abort failure: '+error.message);}
+   assert(notifications===0&&(await notes.getWorkspace(alpha.id)).title===alpha.title,'aborted write announced or saved');
+   await notes.saveNote({sourceId:alpha.note.id,title:alpha.title,markdown:alpha.note.markdown+' An extra sentence.',expectedVersion:1});
+   assert(notifications===1,'committed source save did not announce');
+  });
+  const cards=[{id:crypto.randomUUID(),front:'What releases usable energy?',back:'Mitochondria.',sourceRefs:refsForSources(source)}];
+  let saved;
+  await check('accepted cards keep every supplied revision through edits and reopening',async()=>{
+   saved=await notes.flashcards.createSet('Revision check cards',cards,source);
+   const edited=await notes.flashcards.saveSet(saved.set.id,{title:saved.set.title,cards:[{...cards[0],front:'My edited energy question'}],expectedVersion:1});
+   const reopened=await openLocalNotes(libraryId),set=await reopened.flashcards.getSet(saved.set.id);
+   assert(JSON.stringify(set.cards[0].sourceRefs)===JSON.stringify(cards[0].sourceRefs),'card references lost');assert(set.cards[0].front===edited.cards[0].front,'manual card edit lost');
+  });
+  let quizId,summaryId;
+  await check('quote-matched question revisions survive draft edits and acceptance',async()=>{
+   const draft=await notes.generation.receive({id:crypto.randomUUID(),plan:planStudyGeneration({kind:'quiz',source}),reply:{title:'Revision check quiz',questions:Array.from({length:5},(_,index)=>({type:'true-false',prompt:`Mitochondria release energy (check ${index+1}).`,options:[],correctAnswer:'true',explanation:'The Beta source describes energy release.',difficulty:'moderate',evidence:'Mitochondria release usable energy from nutrients.'}))}});
+   assert(draft.reply.questions[0].sourceRefs.length===1&&draft.reply.questions[0].sourceRefs[0].workspaceId===beta.id,'wrong evidence source');
+   const edited=await notes.generation.saveEdits(draft.id,{...draft.reply,questions:draft.reply.questions.map((q,i)=>i? q:{...q,prompt:'Edited: mitochondria release energy.'})},1);
+   quizId=await notes.generation.accept(edited.id,2);const quiz=await notes.quizzes.getQuizForWorkspace(quizId);
+   assert(quiz.questions[0].sourceRefs[0].workspaceId===beta.id&&quiz.questions[0].prompt.startsWith('Edited:'),'accepted question lost edits or provenance');
+   const summary=await notes.generation.receive({id:crypto.randomUUID(),plan:planStudyGeneration({kind:'summary',source}),reply:{title:'Revision check summary',markdown:'Cells control movement and release usable energy.',evidence:[beta.note.markdown]}});
+   summaryId=await notes.generation.accept(summary.id,1);
+  });
+  await check('changed source notices preserve snapshots, answers and accepted content',async()=>{
+   const states=await loadSourceRevisions(source,notes.getWorkspace);
+   assert(states[sourceRevisionKey(source)].status==='changed'&&states[sourceRevisionKey(source.additionalSources[0])].status==='current','wrong revision states');
+   const set=await notes.flashcards.getSet(saved.set.id),quiz=await notes.quizzes.getQuizForWorkspace(quizId);
+   assert(set.source.text===alpha.note.markdown&&set.cards[0].back==='Mitochondria.'&&quiz.questions[0].correctAnswer==='true','source check overwrote accepted material');
+  });
+  await check('native portable export retains individual revisions and both snapshots',async()=>{
+   const exported=await notes.portable.exportWorkspaces([saved.workspace.id,quizId],{includeHistory:false}),parsed=await parsePackage(exported.blob);
+   const set=parsed.workspaces.find(w=>w.id===saved.workspace.id).flashcardSets[0],quiz=parsed.workspaces.find(w=>w.id===quizId).quizzes[0];
+   assert(set.cards[0].sourceRefs.length===2&&quiz.questions[0].sourceRefs[0].workspaceId===beta.id,'portable item revisions lost');
+  });
+  for(const [name,id] of [['Open revision cards',saved.workspace.id],['Open revision quiz',quizId],['Open revision summary',summaryId],['Open Beta source',beta.id]]){const link=document.createElement('a');link.textContent=name;link.href='/desk/'+id;link.target='_blank';link.style.display='block';document.querySelector('#links').append(link);}
+  document.querySelector('#status').textContent='All 5 revision storage checks passed';
+ }catch(error){document.querySelector('#status').textContent='FAILED: '+error.message;}finally{unsubscribe?.();}
+};
+</script></html>

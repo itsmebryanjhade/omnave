@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { renderComponent } from './helpers/render-component.mjs';
 
 const repoRoot = new URL('../', import.meta.url);
 
@@ -8,18 +9,48 @@ async function readComponent(relativePath) {
   return readFile(new URL(relativePath, repoRoot), 'utf8');
 }
 
-test('DeskLanding contract defines primary creation paths, PDF-only upload, light-only, and 44px controls', async () => {
+test('DeskLanding contract defines primary creation paths, supported upload formats, light-only, and 44px controls', async () => {
   const source = await readComponent('features/desk/components/DeskLanding.tsx');
   assert.match(source, /New note/i, 'Must have New note action');
   assert.match(source, /Upload material/i, 'Must have Upload material action');
   assert.match(source, /Choose from Library/i, 'Must have Choose from Library action');
   assert.match(source, /\/upload/, 'Must link to /upload');
   assert.match(source, /\/library/, 'Must link to /library');
-  // Copy check: PDF only, no slides
-  assert.match(source, /PDF/i, 'Must state PDF support');
-  assert.doesNotMatch(source, /slides/i, 'Must NOT claim slides support before AnyDoc');
+  assert.match(source, /onUploadMaterial/, 'Must allow the main Desk to open its upload flow');
+  assert.match(source, /PowerPoint/i, 'Must describe document formats beyond PDF');
   // Light-only: no dark: classes
   assert.doesNotMatch(source, /dark:/, 'Must be light-only with no dark: variants');
+});
+
+test('the local Desk renders device notes without linking to hosted import or Library', () => {
+  const html = renderComponent(new URL('../features/desk/components/DeskLanding.tsx', import.meta.url), 'DeskLanding', {
+    storageMode: 'local', recent: [{ id: 'local-note', title: 'Biology', updatedAt: '2026-11-13T00:00:00Z', lastOpenedTab: 'note', sourceType: 'note' }], onCreateNote() {},
+  });
+  assert.match(html, /Local import coming soon/);
+  assert.match(html, /href="\/desk\/library"/);
+  assert.match(html, /href="\/desk\/local-note"/);
+  assert.doesNotMatch(html, /href="\/(?:upload|library)"|storage=hosted/);
+  assert.doesNotMatch(html, />Upload material<|>New flashcard set<|>New practice quiz</);
+});
+
+test('hosted recent notes preserve the selected cloud storage path', () => {
+  const html = renderComponent(new URL('../features/desk/components/DeskLanding.tsx', import.meta.url), 'DeskLanding', {
+    storageMode: 'hosted', recent: [{ id: 'hosted-note', title: 'Chemistry', updatedAt: '2026-11-13T00:00:00Z', lastOpenedTab: 'note', sourceType: 'note' }], onCreateNote() {}, onUploadMaterial() {}, onCreateFlashcardSet() {}, onCreateQuiz() {},
+  });
+  assert.match(html, /href="\/desk\/hosted-note\?storage=hosted"/);
+  assert.match(html, />Upload material</);
+  assert.match(html, />New flashcard set</);
+  assert.match(html, />New practice quiz</);
+});
+
+test('a local save label reports success only for a committed save state', () => {
+  const file = new URL('../features/desk/components/SaveStatus.tsx', import.meta.url);
+  const saved = renderComponent(file, 'SaveStatus', { saveState: 'saved', savedLabel: 'Saved on this device' });
+  assert.match(saved, /Saved on this device/);
+  for (const saveState of ['dirty', 'saving', 'error', 'conflict']) {
+    const html = renderComponent(file, 'SaveStatus', { saveState, savedLabel: 'Saved on this device' });
+    assert.doesNotMatch(html, /Saved on this device/);
+  }
 });
 
 test('DeskWorkspace contract includes all five workspace tabs, honest empty states, light-only, and 44px touch targets', async () => {
@@ -42,8 +73,10 @@ test('MarkdownNoteEditor contract provides accessible title, toolbar, MarkdownRe
   const source = await readComponent('features/desk/components/MarkdownNoteEditor.tsx');
   assert.match(source, /SaveStatus/, 'Must include SaveStatus component');
   assert.match(source, /MarkdownRenderer/, 'Must reuse MarkdownRenderer for preview');
-  assert.match(source, /aria-label=["']Note title["']|aria-label=["']Note Title["']/i, 'Must have accessible title input');
-  assert.match(source, /aria-label=["']Note content["']|aria-label=["']Note markdown["']/i, 'Must have accessible editor content');
+  assert.match(source, /titleLabel = ['"]Note title['"]/, 'Title input defaults to the Note title label');
+  assert.match(source, /aria-label=\{titleLabel\}/, 'Must have accessible title input');
+  assert.match(source, /contentLabel = ['"]Note content['"]/, 'Editor content defaults to the Note content label');
+  assert.match(source, /aria-label=\{contentLabel\}/, 'Must have accessible editor content');
   // Toolbar commands
   assert.match(source, /Bold/i);
   assert.match(source, /Italic/i);
@@ -80,4 +113,39 @@ test('Desk components are reduced-motion safe for all spatial hover transforms',
 
   const statusSource = await readComponent('features/desk/components/SaveStatus.tsx');
   assert.match(statusSource, /animate-spin[\s\S]*?motion-reduce:animate-none/, 'SaveStatus spinner must disable rotation under reduced motion');
+});
+
+test('save-state preview uses compact status cards instead of six constrained editors', async () => {
+  const previewSource = await readComponent('app/desk/preview/DeskPreviewClient.tsx');
+  const editorInstances = previewSource.match(/<MarkdownNoteEditor\b/g) ?? [];
+
+  assert.equal(editorInstances.length, 1, 'Preview should render one interactive editor only');
+  assert.match(previewSource, /<SaveStatus\b/, 'Save-state gallery should render the real SaveStatus component');
+  assert.doesNotMatch(previewSource, /h-\[280px\]/, 'Save-state gallery must not constrain a full editor to 280px');
+  assert.match(previewSource, /xl:grid-cols-3/, 'Compact states should use a responsive three-column desktop grid');
+});
+
+test('note editor header gives the title and feedback separate responsive space', async () => {
+  const editorSource = await readComponent('features/desk/components/MarkdownNoteEditor.tsx');
+
+  // Revised 2026-11-23: the title always has its own full-width row; feedback and mode actions share the row below.
+  assert.ok(editorSource.indexOf('aria-label={titleLabel}') < editorSource.indexOf('<SaveStatus'), 'Title row comes before the feedback row');
+  assert.match(editorSource, /min-w-0[\s\S]*?flex-wrap/, 'Feedback and mode actions should be allowed to wrap without overlap');
+});
+
+test('the local Desk offers a real import card once an import handler exists', () => {
+  const html = renderComponent(new URL('../features/desk/components/DeskLanding.tsx', import.meta.url), 'DeskLanding', {
+    storageMode: 'local', recent: [], onCreateNote() {}, onUploadMaterial() {},
+  });
+  assert.match(html, />Import a document</);
+  assert.match(html, /Nothing is uploaded/);
+  assert.doesNotMatch(html, /Local import coming soon|href="\/upload"/);
+});
+
+test('flashcard drafts are only an offer until the learner asks: nothing is scanned or listed on first render', () => {
+  const html = renderComponent(new URL('../features/desk/components/FlashcardDraftPanel.tsx', import.meta.url), 'FlashcardDraftPanel', {
+    markdown: 'Mitochondria :: Makes ATP\nNucleus :: Stores DNA\n', noteTitle: 'Biology', flashcards: {}, navigate() {},
+  });
+  assert.match(html, />Make flashcards from this note</);
+  assert.doesNotMatch(html, /Flashcard drafts|Mitochondria|Makes ATP|Create flashcard set/);
 });

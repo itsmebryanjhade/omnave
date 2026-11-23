@@ -1,0 +1,99 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Generation source selection check</title>
+<h1>Generation source selection check</h1><p>Synthetic local material and sample replies only. No live AI calls or credits.</p>
+<button id="run">Run source selection storage checks</button><button id="open" disabled>Open main Desk with local sample replies</button>
+<p id="status" role="status">Ready</p><ol id="results"></ol><p id="transport-status">No generation requests</p><pre id="capture"></pre><div id="links"></div>
+<script type="importmap">{}</script><script type="module">
+import {getOrCreateLocalLibraryId,openLocalNotes} from '/features/desk/storage/localNotes.ts';
+import {selectGenerationSources} from '#generation-source-selection';
+import {artifactSources,sourceText} from '#artifact-source';
+import {planStudyGeneration} from '#study-generation';
+import {parsePackage} from '#parse-package';
+const assert=(value,message)=>{if(!value)throw new Error(message);};
+const check=async(name,fn)=>{const li=document.createElement('li');try{await fn();li.textContent='PASS: '+name;}catch(error){li.textContent='FAIL: '+name+': '+error.message;throw error;}finally{document.querySelector('#results').append(li);}};
+let owner,notes,selected,popup,timer,generationCalls=0,allowanceCalls=0;
+document.querySelector('#run').onclick=async()=>{
+ document.querySelector('#run').disabled=true;
+ try{
+  notes=await openLocalNotes(await getOrCreateLocalLibraryId());
+  owner=await notes.createNoteWorkspace({title:'Source picker verification',markdown:'PRIVATE_UNSELECTED: This current note must stay on this device when only the attached sources are selected. It must never reach the sample generation endpoint.'});
+  const alpha=await notes.createNoteWorkspace({title:'Alpha study source',markdown:'The cell membrane controls movement into and out of the cell. Cells are the basic units of life. This is the Alpha study source.'});
+  const beta=await notes.createNoteWorkspace({title:'Beta study source',markdown:'Mitochondria release usable energy from nutrients. DNA stores genetic information in cells. This is the Beta study source.'});
+  await notes.attachments.save(owner.id,[alpha.id,beta.id],0);
+  const available=(await notes.attachments.load(owner.id)).attachedSources.map(source=>({...source,method:'ai'}));
+  selected=selectGenerationSources(available,available.map(source=>({workspaceId:source.workspaceId,text:source.text})));
+  const makeDraft=(source,kind='summary')=>({id:crypto.randomUUID(),plan:planStudyGeneration({kind,workspaceId:owner.id,source}),reply:kind==='summary'?{title:'Saved multi-source summary',markdown:'Cell membranes control movement; mitochondria release energy.',evidence:['Mitochondria release usable energy from nutrients.']}:{title:'Saved multi-source quiz',questions:Array.from({length:5},(_,index)=>({type:'short-answer',prompt:`What does the Beta source describe? ${index+1}`,options:[],correctAnswer:'Energy release.',explanation:'The selected source mentions mitochondria.',difficulty:'moderate',evidence:'Mitochondria release usable energy from nutrients.'}))},version:1,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+  await check('a draft selected only from an attachment stays in the originating workspace',async()=>{
+   const single=selectGenerationSources(available,[{workspaceId:beta.id,text:available[1].text}]);
+   const draft=makeDraft(single);await notes.generation.receive(draft);
+   assert((await notes.generation.list(owner.id)).some(item=>item.id===draft.id),'draft was lost from originating workspace');
+   assert(!(await notes.generation.list(beta.id)).some(item=>item.id===draft.id),'draft was stored under attachment instead');
+  });
+  let acceptedSummary;
+  await check('both source snapshots and source-specific evidence persist through acceptance',async()=>{
+   const received=await notes.generation.receive(makeDraft(selected));
+   assert(artifactSources(received.plan.source).length===2,'multi-source snapshot was lost');
+   assert(received.plan.source.additionalSources[0].evidence.length===1,'evidence was assigned to the wrong source');
+   acceptedSummary=await notes.generation.accept(received.id,1);
+   const summary=await notes.summaries.getForWorkspace(acceptedSummary);
+   assert(artifactSources(summary.source).length===2,'accepted summary lost source snapshots');
+  });
+  await check('related materials are available from every selected source',async()=>{
+   for(const source of available){const related=await notes.generation.related(source.workspaceId,source.noteId);assert(related.some(item=>item.workspaceId===acceptedSummary),'secondary source link was missing');}
+  });
+  await check('quiz drafts preserve selected sources and their answer keys',async()=>{
+   const received=await notes.generation.receive(makeDraft(selected,'quiz'));
+   const workspaceId=await notes.generation.accept(received.id,1),quiz=await notes.quizzes.getQuizForWorkspace(workspaceId);
+   assert(quiz.questions.length===5&&artifactSources(quiz.source).length===2,'quiz content or sources were lost');
+  });
+  await check('flashcard drafts and accepted sets keep both source revisions',async()=>{
+   const jobId=crypto.randomUUID(),cards=[{id:crypto.randomUUID(),front:'What releases energy?',back:'Mitochondria.'}];
+   await notes.drafts.receiveBatch({jobId,batchIndex:0,workspaceId:owner.id,noteTitle:owner.title,cards,source:selected});
+   const job=(await notes.drafts.listJobs()).find(item=>item.jobId===jobId);
+   assert(artifactSources(job.source).length===2,'flashcard batch lost sources');
+   const saved=await notes.flashcards.createSet('Multi-source card check',cards,job.source);
+   assert(artifactSources(saved.set.source).length===2,'accepted cards lost sources');
+  });
+  await check('portable packages preserve every selected source and the combined working copy',async()=>{
+   const output=await notes.portable.exportWorkspaces([acceptedSummary],{includeHistory:false});
+   const parsed=await parsePackage(output.blob),workspace=parsed.workspaces[0];
+   assert(artifactSources(workspace.summaries[0].source).length===2,'portable sources missing');
+   assert(workspace.note.markdown===sourceText(workspace.summaries[0].source),'working copy omitted a source');
+  });
+  const link=document.createElement('a');link.href='/desk/'+owner.id;link.textContent='Open ordinary source picker workspace';document.querySelector('#links').append(link);
+  document.querySelector('#open').disabled=false;document.querySelector('#status').textContent='All 6 source selection storage checks passed';
+ }catch(error){document.querySelector('#status').textContent='FAILED: '+error.message;}
+};
+
+document.querySelector('#open').onclick=()=>{
+ popup=window.open('/desk/'+owner.id,'omnave-source-selection-ui-check');
+ if(!popup){document.querySelector('#transport-status').textContent='The local test window was blocked.';return;}
+ const install=()=>{
+  if(popup.closed){clearInterval(timer);return;}
+  try{
+   if(popup.document.readyState!=='complete'||popup.location.pathname!==('/desk/'+owner.id)||popup.__sourceSelectionCheck)return;
+   popup.__sourceSelectionCheck=true;
+   const originalFetch=popup.fetch.bind(popup);
+   popup.fetch=async(input,init)=>{
+    const url=new URL(typeof input==='string'?input:input.url,popup.location.origin);
+    if(url.pathname==='/api/drafts/allowance'){
+     allowanceCalls++;document.querySelector('#transport-status').textContent=`Sample replies active: ${allowanceCalls} allowance reads, ${generationCalls} generation requests`;
+     return Response.json({allowance:{limit:10,remaining:10,consumed:0,reserved:0,resetsAt:'2026-12-01T00:00:00Z'}});
+    }
+    if(url.pathname==='/api/drafts/study'||url.pathname==='/api/drafts/flashcards'){
+     const body=JSON.parse(init.body);generationCalls++;
+     document.querySelector('#capture').textContent=JSON.stringify({path:url.pathname,body},null,2);
+     document.querySelector('#transport-status').textContent=`Sample replies active: ${allowanceCalls} allowance reads, ${generationCalls} generation requests`;
+     if(JSON.stringify(body).includes('PRIVATE_UNSELECTED'))return Response.json({error:{message:'CHECK FAILED: unselected primary source was included'}},{status:400});
+     if(url.pathname.endsWith('/flashcards'))return Response.json({jobId:body.jobId,batchIndex:body.batchIndex,cards:[{front:'What releases usable energy?',back:'Mitochondria.'}]});
+     const all=artifactSources(body.source),quote=all.at(-1).text;
+     const reply=body.kind==='summary'?{title:'Sample selected-source summary',markdown:all.map(source=>source.text).join('\n\n'),evidence:[quote]}:{title:'Sample selected-source quiz',questions:Array.from({length:body.count},(_,index)=>({type:'short-answer',prompt:`Which selected passage describes energy release? ${index+1}`,options:[],correctAnswer:'The Beta study source.',explanation:'Review this sample against the selected source.',difficulty:body.difficulty==='mixed'?'moderate':body.difficulty,evidence:quote}))};
+     return Response.json({draft:{id:body.jobId,reply}});
+    }
+    return originalFetch(input,init);
+   };
+   document.querySelector('#transport-status').textContent='Sample replies active: 0 allowance reads, 0 generation requests';
+  }catch(error){document.querySelector('#transport-status').textContent='Local test setup failed: '+error.message;}
+ };
+ clearInterval(timer);timer=setInterval(install,200);install();
+};
+</script></html>

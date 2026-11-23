@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Source attachment verification</title>
+<h1>Source attachment verification</h1><p>Synthetic local materials. No AI or account requests.</p>
+<button id="run">Run attachment checks</button><p id="status" role="status">Ready</p><ol id="results"></ol><div id="links"></div>
+<script type="importmap">{}</script>
+<script type="module">
+import {getOrCreateLocalLibraryId,openLocalNotes} from '/features/desk/storage/localNotes.ts';
+import {transaction} from '#local-db';
+const assert=(value,message)=>{if(!value)throw new Error(message);};
+const check=async(name,fn)=>{const li=document.createElement('li');try{await fn();li.textContent='PASS: '+name;}catch(error){li.textContent='FAIL: '+name+': '+error.message;throw error;}finally{document.querySelector('#results').append(li);}};
+document.querySelector('#run').onclick=async()=>{
+ document.querySelector('#run').disabled=true;
+ try{
+  const libraryId=await getOrCreateLocalLibraryId(),notes=await openLocalNotes(libraryId);
+  const owner=await notes.createNoteWorkspace({title:'Attachment verification desk',markdown:'This note must stay editable with its source attachments intact.'});
+  const source=await notes.createNoteWorkspace({title:'Attachment biology notes',markdown:'Cells are the basic units of life.'});
+  const doc=await notes.createNoteWorkspace({title:'Attachment lecture document',markdown:'# Lecture\n\nMitochondria release usable energy.'});
+  await transaction(['workspaces'],'readwrite',(tx,result,abort)=>{const store=tx.objectStore('workspaces');const get=store.get([libraryId,doc.id]);get.onsuccess=()=>{const row=get.result;row.sourceType='upload';row.note.conversionStatus='completed';row.note.originalFileName='synthetic-lecture.docx';store.put(row);result();};get.onerror=()=>abort(get.error);});
+  const ids=[source.id,doc.id];
+  await check('multiple note/document attachments commit and survive reopening',async()=>{
+   await notes.attachments.save(owner.id,ids,0);
+   const reopened=await openLocalNotes(libraryId),view=await reopened.attachments.load(owner.id);
+   assert(view.attachedSources.length===2&&view.version===1,'attachments were lost');
+  });
+  await check('editing the primary note keeps attached sources',async()=>{
+   await notes.saveNote({sourceId:owner.note.id,expectedVersion:1,title:owner.title,markdown:'Primary note edited; attachments must stay.'});
+   const read=await notes.getWorkspace(owner.id);assert(read.attachedSources.length===2&&read.note.version===2,'note save erased attachments');
+  });
+  await check('stale writes and foreign-library sources fail without partial changes',async()=>{
+   let rejected=0;try{await notes.attachments.save(owner.id,[],0);}catch(error){if(error.code==='SOURCE_VERSION_CONFLICT')rejected++;}
+   const foreign=await openLocalNotes(crypto.randomUUID()),outside=await foreign.createNoteWorkspace({title:'Foreign source',markdown:'Must not cross library boundary.'});
+   try{await notes.attachments.save(owner.id,[source.id,outside.id],1);}catch{rejected++;}
+   assert(rejected===2&&(await notes.attachments.load(owner.id)).version===1,'a refused save changed attachments');
+  });
+  await check('explicit refresh updates only the attached copy and detach keeps originals',async()=>{
+   await notes.saveNote({sourceId:source.note.id,expectedVersion:1,title:source.title,markdown:'Cells are units of life. The source was edited.'});
+   assert((await notes.attachments.load(owner.id)).attachedSources[0].version===1,'snapshot changed automatically');
+   await notes.attachments.save(owner.id,ids,1,source.id);
+   const refreshed=await notes.attachments.load(owner.id);assert(refreshed.attachedSources[0].version===2,'refresh did not use saved revision');
+   await notes.attachments.save(owner.id,[source.id],2);assert((await notes.getWorkspace(doc.id)).note.markdown.includes('Mitochondria'),'detach changed original');
+   await notes.attachments.save(owner.id,ids,3);
+  });
+  await check('failed local writes leave committed sources unchanged',async()=>{
+   const put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){throw new DOMException('Injected quota failure','QuotaExceededError');};
+   try{await notes.attachments.save(owner.id,[],4);throw new Error('quota failure was ignored');}catch(error){assert(error.code==='LOCAL_STORAGE_QUOTA_EXCEEDED','wrong quota result');}finally{IDBObjectStore.prototype.put=put;}
+   assert((await notes.attachments.load(owner.id)).attachedSources.length===2,'failed write changed sources');
+  });
+  await check('standalone flashcard workspace can attach sources without a primary note',async()=>{
+   const {workspace}=await notes.flashcards.createSet('Attachment standalone cards',[{id:crypto.randomUUID(),front:'What is a cell?',back:'A unit of life.'}]);
+   await notes.attachments.save(workspace.id,ids,0);assert((await notes.attachments.load(workspace.id)).attachedSources.length===2,'standalone attachment failed');
+   const link=document.createElement('a');link.href='/desk/'+workspace.id;link.textContent='Open verification flashcards';document.querySelector('#links').append(link,document.createElement('br'));
+  });
+  const link=document.createElement('a');link.href='/desk/'+owner.id;link.textContent='Open verification desk';document.querySelector('#links').append(link);
+  document.querySelector('#status').textContent='All 6 attachment checks passed';
+ }catch(error){document.querySelector('#status').textContent='FAILED: '+error.message;}
+};
+</script></html>

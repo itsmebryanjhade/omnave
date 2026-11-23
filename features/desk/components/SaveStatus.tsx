@@ -3,12 +3,14 @@
 import React from 'react';
 import { Check, CloudOff, AlertCircle, RefreshCw, Loader2 } from 'lucide-react';
 import type { SaveState } from '../types';
+import { PILL_SECONDARY } from '@/components/ds/buttons';
 
 interface SaveStatusProps {
   saveState: SaveState;
   errorMessage?: string | null;
   onRetry?: () => void;
   className?: string;
+  savedLabel?: string;
 }
 
 export function SaveStatus({
@@ -16,12 +18,13 @@ export function SaveStatus({
   errorMessage,
   onRetry,
   className = '',
+  savedLabel = 'Saved',
 }: SaveStatusProps) {
   const config = {
     saved: {
-      label: 'Saved',
-      icon: <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />,
-      style: 'text-neutral-500',
+      label: savedLabel,
+      icon: <Check className="w-3.5 h-3.5" aria-hidden="true" />,
+      style: 'rounded-full bg-[var(--ux-summary-bg)] px-3 py-1.5 text-[var(--ux-summary-ink)]',
     },
     dirty: {
       label: 'Unsaved changes',
@@ -30,8 +33,8 @@ export function SaveStatus({
     },
     saving: {
       label: 'Saving...',
-      icon: <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none text-neutral-500" aria-hidden="true" />,
-      style: 'text-neutral-500',
+      icon: <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none text-[var(--ux-muted)]" aria-hidden="true" />,
+      style: 'text-[var(--ux-muted)]',
     },
     offline: {
       label: 'Offline (draft saved locally)',
@@ -54,15 +57,15 @@ export function SaveStatus({
     <div
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-1.5 text-xs font-medium ${config.style} ${className}`}
+      className={`inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium ${config.style} ${className}`}
     >
       {config.icon}
-      <span>{config.label}</span>
+      <span className="break-words">{config.label}</span>
       {(saveState === 'error' || saveState === 'offline' || saveState === 'conflict') && onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="ml-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-neutral-100 hover:bg-neutral-200 text-neutral-800 transition-colors min-h-[44px] min-w-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6949a8]"
+          className={`${PILL_SECONDARY} ml-1 min-h-[44px] min-w-[44px] px-3 text-xs`}
           aria-label="Retry save"
         >
           <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />

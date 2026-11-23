@@ -5,6 +5,15 @@ import { useEffect, useRef } from 'react';
 
 const TAB_PATHS = ['/home', '/library', '/progress', '/profile'];
 
+// From md the canvas (#app-scroll) scrolls instead of the window; phones scroll the window.
+function scroller(): { top: () => number; to: (top: number) => void; target: EventTarget } {
+  const canvas = document.getElementById('app-scroll');
+  if (canvas && getComputedStyle(canvas).overflowY !== 'visible') {
+    return { top: () => canvas.scrollTop, to: (top) => canvas.scrollTo({ top, behavior: 'instant' as ScrollBehavior }), target: canvas };
+  }
+  return { top: () => window.scrollY, to: (top) => window.scrollTo({ top, behavior: 'instant' as ScrollBehavior }), target: window };
+}
+
 export default function TabScrollRestorer() {
   const pathname = usePathname();
   const positions = useRef<Record<string, number>>({});
@@ -12,14 +21,15 @@ export default function TabScrollRestorer() {
 
   // Monitor and save scroll position continuously
   useEffect(() => {
+    const { top, target } = scroller();
     const handleScroll = () => {
       if (TAB_PATHS.includes(pathname)) {
-        positions.current[pathname] = window.scrollY;
+        positions.current[pathname] = top();
       }
     };
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    target.addEventListener('scroll', handleScroll, { passive: true });
+    return () => target.removeEventListener('scroll', handleScroll);
   }, [pathname]);
 
   // Restore scroll position when path changes
@@ -30,10 +40,7 @@ export default function TabScrollRestorer() {
         
         // Wait a frame to let the new page render, then scroll instantly (0ms)
         const frameId = requestAnimationFrame(() => {
-          window.scrollTo({
-            top: savedPosition,
-            behavior: 'instant' as ScrollBehavior,
-          });
+          scroller().to(savedPosition);
         });
         
         prevPathname.current = pathname;

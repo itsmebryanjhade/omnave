@@ -1,0 +1,108 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Selected regeneration check</title>
+<h1>Selected regeneration check</h1><p>Synthetic local material and sample replies. No live AI or credits.</p>
+<button id="run">Run native regeneration checks</button><p role="status" id="status">Ready</p><ol id="results"></ol><div id="links"></div>
+<button id="offline">Block sample window network requests</button>
+<p id="transport">No sample generation requests</p><pre id="capture"></pre>
+<script type="importmap">{}</script><script type="module">
+import {getOrCreateLocalLibraryId,openLocalNotes} from '/features/desk/storage/localNotes.ts';
+import {makeRegenerationPlan,parseRegenerationReply} from '#regeneration';
+import {STORE_SPECS} from '#study-model';
+import {parsePackage} from '#parse-package';
+import {artifactSources} from '#artifact-source';
+const assert=(value,message)=>{if(!value)throw new Error(message);};
+const check=async(name,fn)=>{const li=document.createElement('li');try{await fn();li.textContent='PASS: '+name;}catch(error){li.textContent='FAIL: '+name+': '+error.message;throw error;}finally{document.querySelector('#results').append(li);}};
+const id=()=>crypto.randomUUID();
+let notes,source,uiTargets={},popup,timer,calls=0;
+document.querySelector('#offline').onclick=()=>{const sample=window.open('','omnave-regeneration-ui-check');sample.fetch=async()=>{throw new TypeError('Offline verification: network requests blocked');};document.querySelector('#transport').textContent='Sample window network requests blocked; saved draft review/apply must use local storage.';};
+const makeDraft=(target,selection,source)=>{
+ const plan=makeRegenerationPlan(target,selection,source,'Make it clearer');
+ const reply=parseRegenerationReply({replacements:plan.items.map(item=>({targetId:item.id,value:plan.kind==='summary'?'Mitochondria release usable energy.':plan.kind==='quiz'?{type:'true-false',prompt:'Mitochondria release usable energy.',options:[],correctAnswer:'true',explanation:'The source describes energy release.',difficulty:'moderate'}:{front:'What releases usable energy?',back:'Mitochondria.'},evidence:['Mitochondria release usable energy from nutrients.']}))},plan);
+ return {id:id(),plan,reply,version:1,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+};
+document.querySelector('#run').onclick=async()=>{
+ document.querySelector('#run').disabled=true;
+ try{
+  if(location.pathname.includes('isolated'))await check('actual v4 to v5 upgrade keeps an existing note and adds draft storage',async()=>{
+   const libraryId='7e9b1270-83e2-4b0b-855a-641ba74716e3',workspaceId='7e9b1270-83e2-4b0b-855a-641ba74716e4',noteId='7e9b1270-83e2-4b0b-855a-641ba74716e5';
+   await new Promise((resolve,reject)=>{const req=indexedDB.open('omnave-regeneration-verification',4);req.onupgradeneeded=()=>{for(const spec of STORE_SPECS.filter(s=>s.since<=4)){const store=spec.keyPath?req.result.createObjectStore(spec.name,{keyPath:spec.keyPath}):req.result.createObjectStore(spec.name);for(const idx of spec.indexes)store.createIndex(idx.name,idx.keyPath,idx.unique?{unique:true}:undefined);}req.transaction.objectStore('metadata').add(libraryId,'activeLibraryId');req.transaction.objectStore('workspaces').add({id:workspaceId,libraryId,title:'Pre-upgrade note',sourceType:'note',lastOpenedTab:'note',updatedAt:'2026-11-17T00:00:00Z',note:{id:noteId,workspaceId,title:'Pre-upgrade note',markdown:'Preserved v4 text.',version:1,updatedAt:'2026-11-17T00:00:00Z'}});};req.onsuccess=()=>{req.result.close();resolve();};req.onerror=()=>req.error.name==='VersionError'?resolve():reject(req.error);});
+   const upgraded=await openLocalNotes(libraryId);assert((await upgraded.getWorkspace(workspaceId)).note.markdown==='Preserved v4 text.','upgrade lost the v4 note');assert((await upgraded.regeneration.list(workspaceId)).length===0,'new store unavailable');
+  });
+  const libraryId=await getOrCreateLocalLibraryId();notes=await openLocalNotes(libraryId);
+  const original=await notes.createNoteWorkspace({title:'Regeneration source',markdown:'The cell membrane controls movement into and out of the cell. Mitochondria release usable energy from nutrients.'});
+  const oldSource={workspaceId:original.id,noteId:original.note.id,title:original.title,text:original.note.markdown,version:1,method:'ai'};
+  await notes.saveNote({sourceId:original.note.id,title:original.title,markdown:original.note.markdown+' DNA stores genetic information.',expectedVersion:1});
+  source={...oldSource,text:original.note.markdown+' DNA stores genetic information.',version:2};
+  const cards=()=>[{id:id(),front:'Original energy question?',back:'My edited answer'},{id:id(),front:'PRIVATE UNSELECTED',back:'Keep exactly'}];
+  let set,first;
+  await check('draft receipt and saved edits leave originals untouched and duplicate receipt keeps edits',async()=>{
+   const created=await notes.flashcards.createSet('Native regeneration cards',cards(),oldSource);set=created.set;
+   const draft=makeDraft({kind:'flashcards',data:set},[set.cards[0].id],source);
+   first=await notes.regeneration.receive(draft);first=await notes.regeneration.saveEdits(first.id,{replacements:first.reply.replacements.map(r=>({...r,value:{...r.value,front:'My reviewed replacement'}}))},1);
+   assert((await notes.flashcards.getSet(set.id)).version===1,'draft changed the original');
+   assert((await notes.regeneration.receive(draft)).reply.replacements[0].value.front==='My reviewed replacement','duplicate receipt overwrote edits');
+  });
+  await check('apply preserves unselected cards and ratings and is idempotent after reopening',async()=>{
+   const session=await notes.flashcards.startSession(set.id);for(const card of set.cards)await notes.flashcards.recordEvent(session.id,{cardId:card.id,rating:'good',idempotencyKey:id()});await notes.flashcards.completeSession(session.id);
+   await notes.regeneration.apply(first.id,2);await notes.regeneration.apply(first.id,2);
+   const reopened=await openLocalNotes(libraryId),current=await reopened.flashcards.getSet(set.id);
+   assert(current.version===2&&current.cards[0].front==='My reviewed replacement','wrong replacement/version');assert(JSON.stringify(current.cards[1])===JSON.stringify(set.cards[1]),'unselected card changed');assert(current.source.version===1&&current.cards[0].source.version===2,'mixed revisions lost');
+   const out=await reopened.portable.exportWorkspaces([set.workspaceId],{includeHistory:true}),parsed=await parsePackage(out.blob);
+   assert(parsed.history.flashcardEvents.length===2&&parsed.history.flashcardEvents.some(event=>event.frontSnapshot===set.cards[0].front),'rating history changed');assert(parsed.workspaces[0].flashcardSets[0].cards[0].source.version===2,'portable replacement source lost');
+  });
+  await check('a concurrent material edit blocks apply while keeping the saved draft',async()=>{
+   const current=await notes.flashcards.getSet(set.id),draft=await notes.regeneration.receive(makeDraft({kind:'flashcards',data:current},[current.cards[0].id],source));
+   await notes.flashcards.saveSet(current.id,{title:current.title,cards:[{...current.cards[0],front:'A later manual edit'},current.cards[1]],expectedVersion:current.version});
+   try{await notes.regeneration.apply(draft.id,1);throw new Error('stale apply succeeded');}catch(e){assert(e.code==='SOURCE_VERSION_CONFLICT','wrong conflict');}
+   assert((await notes.flashcards.getSet(set.id)).cards[0].front==='A later manual edit','concurrent edit lost');assert((await notes.regeneration.list(set.workspaceId)).some(d=>d.id===draft.id),'conflicted draft lost');
+  });
+  await check('quota failure rolls back content and receipt; retry applies exactly once',async()=>{
+   const current=await notes.flashcards.getSet(set.id),draft=await notes.regeneration.receive(makeDraft({kind:'flashcards',data:current},[current.cards[0].id],source));
+   const put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){if(this.name==='regenerationDrafts')throw new DOMException('Verification quota','QuotaExceededError');return put.apply(this,args);};
+   try{await notes.regeneration.apply(draft.id,1);throw new Error('quota apply succeeded');}catch(e){assert(e.code==='LOCAL_STORAGE_QUOTA_EXCEEDED','wrong quota error');}finally{IDBObjectStore.prototype.put=put;}
+   assert((await notes.flashcards.getSet(set.id)).version===current.version,'failed transaction committed content');assert((await notes.regeneration.list(set.workspaceId)).some(d=>d.id===draft.id),'failed transaction marked receipt');
+   await notes.regeneration.apply(draft.id,1);assert((await notes.flashcards.getSet(set.id)).version===current.version+1,'retry did not apply once');
+  });
+  await check('quiz replacements preserve other questions and completed attempts',async()=>{
+   const questions=Array.from({length:2},(_,n)=>({id:id(),type:'true-false',prompt:'Original quiz question '+n,options:['true','false'],correctAnswer:'false',explanation:'',difficulty:'easy'}));
+   const {quiz}=await notes.quizzes.createQuiz({id:id(),title:'Native regeneration quiz',questions});await notes.quizzes.recordAttempt({quizId:quiz.id,answers:Object.fromEntries(questions.map(q=>[q.id,'false'])),selfGrades:{},idempotencyKey:id()});
+   const draft=await notes.regeneration.receive(makeDraft({kind:'quiz',data:quiz},[questions[0].id],source));await notes.regeneration.apply(draft.id,1);
+   const current=await notes.quizzes.getQuiz(quiz.id);assert(current.questions[0].correctAnswer==='true'&&JSON.stringify(current.questions[1])===JSON.stringify(questions[1]),'quiz replacement damaged another question');assert(await notes.quizzes.countAttempts(quiz.id)===1,'attempt history lost');
+  });
+  await check('summary replacement preserves surrounding text and source metadata through manual save/export',async()=>{
+   const w=await notes.createNoteWorkspace({title:'Native summary source',markdown:source.text});
+   const summary=await notes.summaries.create(w.id,{title:'Native regeneration summary',markdown:'Before.\n\nEnergy paragraph.\n\nPRIVATE UNSELECTED.\n'});
+   const start=summary.markdown.indexOf('Energy'),draft=await notes.regeneration.receive(makeDraft({kind:'summary',data:summary},{start,end:start+17},source));await notes.regeneration.apply(draft.id,1);
+   let current=await notes.summaries.getForWorkspace(w.id);assert(current.markdown==='Before.\n\nMitochondria release usable energy.\n\nPRIVATE UNSELECTED.\n','summary outside selection changed');
+   await notes.summaries.save({sourceId:current.id,title:current.title,markdown:current.markdown+'Manual ending.',expectedVersion:current.version});
+   const out=await notes.portable.exportWorkspaces([w.id],{includeHistory:false}),parsed=await parsePackage(out.blob);assert(parsed.workspaces[0].summaries[0].passages[0].source.version===2,'passage metadata lost');
+  });
+  const uiCards=await notes.flashcards.createSet('Regeneration UI cards',cards(),oldSource);uiTargets.cards=uiCards.workspace.id;
+  const uiQuiz=await notes.quizzes.createQuiz({id:id(),title:'Regeneration UI quiz',questions:Array.from({length:2},(_,n)=>({id:id(),type:'true-false',prompt:n?'PRIVATE UNSELECTED':'Original energy claim.',options:['true','false'],correctAnswer:'false',explanation:'',difficulty:'easy'}))});await notes.attachments.save(uiQuiz.workspace.id,[original.id],0);uiTargets.quiz=uiQuiz.workspace.id;
+  const uiNote=await notes.createNoteWorkspace({title:'Regeneration UI summary',markdown:source.text});await notes.summaries.create(uiNote.id,{markdown:'Before.\n\nEnergy paragraph.\n\nPRIVATE UNSELECTED.\n'});uiTargets.summary=uiNote.id;
+  for(const name of ['cards','quiz','summary']){const button=document.createElement('button');button.textContent='Open '+name+' with sample generation';button.onclick=()=>openSample(uiTargets[name]);document.querySelector('#links').append(button);}
+  document.querySelector('#status').textContent='All native regeneration checks passed';
+ }catch(error){document.querySelector('#status').textContent='FAILED: '+error.message;}
+};
+function openSample(workspaceId){
+ popup=window.open('/desk/'+workspaceId,'omnave-regeneration-ui-check');
+ clearInterval(timer);timer=setInterval(()=>{
+  try{
+   if(!popup||popup.closed){clearInterval(timer);return;}
+   if(popup.document.readyState!=='complete'||popup.location.pathname!=='/desk/'+workspaceId||popup.__regenerationSample)return;
+   popup.__regenerationSample=true;const originalFetch=popup.fetch.bind(popup);
+   popup.fetch=async(input,init)=>{
+    const url=new URL(typeof input==='string'?input:input.url,popup.location.origin);
+    if(url.pathname==='/api/drafts/allowance')return Response.json({allowance:{remaining:10,limit:10,consumed:0,reserved:0,resetsAt:'2026-12-01T00:00:00Z'}});
+    if(url.pathname==='/api/drafts/regenerate'){
+     const body=JSON.parse(init.body);calls++;document.querySelector('#capture').textContent=JSON.stringify(body,null,2);document.querySelector('#transport').textContent=calls+' sample generation request(s)';
+     if(JSON.stringify(body).includes('PRIVATE UNSELECTED'))return Response.json({error:{message:'Unselected content was sent'}},{status:400});
+     const quote=artifactSources(body.source)[0].text;
+     return Response.json({draft:{id:body.jobId,reply:{replacements:body.items.map(item=>({targetId:item.id,value:body.kind==='summary'?'Mitochondria release usable energy.':body.kind==='quiz'?{type:'true-false',prompt:'Mitochondria release usable energy.',options:[],correctAnswer:'true',explanation:'The selected source describes this.',difficulty:'moderate'}:{front:'Updated energy question',back:'Mitochondria release usable energy.'},evidence:[quote]}))}}});
+    }
+    return originalFetch(input,init);
+   };
+   document.querySelector('#transport').textContent='Sample generation active; '+calls+' request(s)';
+  }catch(error){document.querySelector('#transport').textContent='Sample setup failed: '+error.message;}
+ },100);
+}
+</script></html>

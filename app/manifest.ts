@@ -4,14 +4,14 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Omnave',
     short_name: 'Omnave',
-    description: 'AI-Powered Study Platform',
+    description: 'Your study workspace: notes, flashcards and practice quizzes, saved on your device.',
     id: '/',
-    start_url: '/home',
+    start_url: '/desk',
     scope: '/',
     display: 'standalone',
     orientation: 'any',
-    background_color: '#ffffff',
-    theme_color: '#ffffff',
+    background_color: '#F7F3EE',
+    theme_color: '#F7F3EE',
     icons: [
       {
         src: '/icon.png',

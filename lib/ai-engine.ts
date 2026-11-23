@@ -3,12 +3,17 @@ import Groq from "groq-sdk";
 import OpenAI from "openai";
 import { supabaseServer } from "@/utils/supabase/server-backend";
 import type { Json } from "@/types/database";
+import { validateAssessmentBatch, validateOverview, type AssessmentBatch, type Overview } from "./ai-validation";
+export { validateAssessmentBatch, validateOverview };
+export type { AssessmentBatch, Flashcard, Overview, QuizQuestion } from "./ai-validation";
 
 export const AI_PROMPT_VERSION = "study-kit-v4";
 export const AI_SCHEMA_VERSION = "study-kit-schema-v3";
 
 const MODELS = {
-  gemini: "gemini-3.7-flash",
+  // The newer preview models (3.7, 3.8, flash-latest) did not answer within 25 s in real calls and returned 503 "high demand";
+  // 2.5-flash answered in under 2 s. Check a model with a real call before switching to a newer one.
+  gemini: "gemini-2.5-flash",
   groq: "openai/gpt-oss-20b",
   openai: "gpt-6-luna",
 } as const;
@@ -17,29 +22,21 @@ type ProviderName = keyof typeof MODELS;
 type Stage = "overview" | "assessments" | "chat";
 type Plan = "free" | "pro";
 
-export type Flashcard = { front: string; back: string };
-export type QuizQuestion = {
-  question: string;
-  options: string[];
-  correctAnswer: string;
-  explanation: string;
-  difficulty: "easy" | "moderate" | "hard";
-  topic: string;
-  cognitiveLevel: "recall" | "understanding" | "application" | "analysis";
-};
-export type AssessmentBatch = { flashcards: Flashcard[]; quizzes: QuizQuestion[] };
-export type Overview = { title: string; summary: string };
 
 type EngineContext = {
   userId: string;
-  materialId: string;
-  attemptId: string;
+  materialId: string | null;
+  attemptId: string | null;
   planType: Plan;
   stage: Stage;
   correlationId?: string;
 };
 
 type GenerateRequest<T> = EngineContext & {
+  /** How long one provider may take before the next one is tried. Defaults to 35 s. */
+  timeoutMs?: number;
+  /** Overrides the study-kit prompt version in the run record, for other prompts that share the engine. */
+  promptVersion?: string;
   prompt: string;
   schemaName: string;
   schema: Record<string, unknown>;
@@ -96,89 +93,6 @@ const assessmentSchema = {
   additionalProperties: false,
 };
 
-const PLACEHOLDER_PATTERN = /placeholder|option [abcd]|description not generated|correct answer explanation/i;
-
-function clean(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function ensureUseful(value: string, label: string, minimum = 3): string {
-  if (value.length < minimum || PLACEHOLDER_PATTERN.test(value)) {
-    throw new Error(`QUALITY_INVALID_${label.toUpperCase()}`);
-  }
-  return value;
-}
-
-export function validateOverview(value: unknown): { value: Overview; quality: Record<string, Json> } {
-  if (!value || typeof value !== "object") throw new Error("SCHEMA_INVALID_OVERVIEW");
-  const data = value as Record<string, unknown>;
-  const title = ensureUseful(clean(data.title), "title", 4);
-  const summary = ensureUseful(clean(data.summary), "summary", 80);
-  return { value: { title, summary }, quality: { valid: true, summaryCharacters: summary.length } };
-}
-
-export function validateAssessmentBatch(value: unknown): { value: AssessmentBatch; quality: Record<string, Json> } {
-  if (!value || typeof value !== "object") throw new Error("SCHEMA_INVALID_ASSESSMENTS");
-  const data = value as Record<string, unknown>;
-  if (!Array.isArray(data.flashcards) || !Array.isArray(data.quizzes)) {
-    throw new Error("SCHEMA_INVALID_ASSESSMENTS");
-  }
-
-  const seenCards = new Set<string>();
-  const flashcards = data.flashcards.map((raw, index) => {
-    if (!raw || typeof raw !== "object") throw new Error(`SCHEMA_INVALID_FLASHCARD_${index}`);
-    const card = raw as Record<string, unknown>;
-    const front = ensureUseful(clean(card.front), `flashcard_front_${index}`);
-    const back = ensureUseful(clean(card.back), `flashcard_back_${index}`);
-    const key = front.toLowerCase();
-    if (seenCards.has(key)) throw new Error(`QUALITY_DUPLICATE_FLASHCARD_${index}`);
-    seenCards.add(key);
-    return { front, back };
-  });
-
-  const seenQuestions = new Set<string>();
-  const quizzes = data.quizzes.map((raw, index) => {
-    if (!raw || typeof raw !== "object") throw new Error(`SCHEMA_INVALID_QUIZ_${index}`);
-    const quiz = raw as Record<string, unknown>;
-    const question = ensureUseful(clean(quiz.question), `quiz_question_${index}`, 8);
-    const key = question.toLowerCase();
-    if (seenQuestions.has(key)) throw new Error(`QUALITY_DUPLICATE_QUIZ_${index}`);
-    seenQuestions.add(key);
-    if (!Array.isArray(quiz.options) || quiz.options.length !== 4) {
-      throw new Error(`QUALITY_INVALID_OPTIONS_${index}`);
-    }
-    const options = quiz.options.map((option, optionIndex) =>
-      ensureUseful(clean(option), `quiz_${index}_option_${optionIndex}`),
-    );
-    if (new Set(options.map((option) => option.toLowerCase())).size !== 4) {
-      throw new Error(`QUALITY_DUPLICATE_OPTIONS_${index}`);
-    }
-    const correctAnswer = ensureUseful(clean(quiz.correctAnswer), `quiz_answer_${index}`);
-    if (!options.includes(correctAnswer)) throw new Error(`QUALITY_ANSWER_NOT_IN_OPTIONS_${index}`);
-    const explanation = ensureUseful(clean(quiz.explanation), `quiz_explanation_${index}`, 8);
-    const difficulty = clean(quiz.difficulty);
-    const topic = ensureUseful(clean(quiz.topic), `quiz_topic_${index}`, 3);
-    const cognitiveLevel = clean(quiz.cognitiveLevel);
-    if (!["easy", "moderate", "hard"].includes(difficulty)) throw new Error(`QUALITY_INVALID_DIFFICULTY_${index}`);
-    if (!["recall", "understanding", "application", "analysis"].includes(cognitiveLevel)) throw new Error(`QUALITY_INVALID_COGNITIVE_LEVEL_${index}`);
-    return {
-      question,
-      options,
-      correctAnswer,
-      explanation,
-      difficulty: difficulty as QuizQuestion["difficulty"],
-      topic,
-      cognitiveLevel: cognitiveLevel as QuizQuestion["cognitiveLevel"],
-    };
-  });
-
-  if (flashcards.length === 0 || quizzes.length === 0) throw new Error("QUALITY_EMPTY_ASSESSMENTS");
-  return {
-    value: { flashcards, quizzes },
-    quality: { valid: true, flashcardCount: flashcards.length, quizCount: quizzes.length },
-  };
-}
-
 function providerPolicy(planType: Plan): ProviderName[] {
   if (process.env.AI_ENGINE_ENABLED === "false") return [];
   const freePolicy: ProviderName[] = ["gemini", "groq"];
@@ -214,14 +128,17 @@ async function callProvider(
   prompt: string,
   schemaName: string,
   schema: Record<string, unknown>,
+  timeoutMs = 35_000,
 ): Promise<ProviderResult> {
   if (provider === "gemini") {
-    const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+    // A real timeout cancels the request, and one attempt only: a busy model falls through to the next provider at once
+    // instead of being retried by the SDK for the whole wait.
+    const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!, httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 1 } } });
     const response = await withTimeout(client.models.generateContent({
       model: MODELS.gemini,
       contents: prompt,
       config: { responseMimeType: "application/json", responseJsonSchema: schema, temperature: 0.15 },
-    }));
+    }), timeoutMs);
     if (!response.text) throw new Error("EMPTY_PROVIDER_RESPONSE");
     return {
       text: response.text,
@@ -236,8 +153,11 @@ async function callProvider(
       model: MODELS.groq,
       messages: [{ role: "user", content: prompt }],
       temperature: 0.15,
+      // gpt-oss thinks before it answers; at its default depth it returned an empty answer for every real study-kit prompt
+      // (json_validate_failed), and with "low" the same prompts succeed in about 5 s. The task is extraction, not reasoning.
+      reasoning_effort: "low",
       response_format: { type: "json_schema", json_schema: { name: schemaName, strict: true, schema } },
-    }));
+    }), timeoutMs);
     const text = response.choices[0]?.message?.content;
     if (!text) throw new Error("EMPTY_PROVIDER_RESPONSE");
     return {
@@ -252,7 +172,7 @@ async function callProvider(
     model: MODELS.openai,
     input: prompt,
     text: { format: { type: "json_schema", name: schemaName, strict: true, schema } },
-  }));
+  }), timeoutMs);
   if (!response.output_text) throw new Error("EMPTY_PROVIDER_RESPONSE");
   return {
     text: response.output_text,
@@ -276,7 +196,7 @@ export async function generateStructured<T>(request: GenerateRequest<T>): Promis
     const provider = providers[index];
     const startedAt = performance.now();
     try {
-      const result = await callProvider(provider, request.prompt, request.schemaName, request.schema);
+      const result = await callProvider(provider, request.prompt, request.schemaName, request.schema, request.timeoutMs);
       const parsed = JSON.parse(result.text) as unknown;
       const validated = request.validate(parsed);
       const durationMs = Math.round(performance.now() - startedAt);
@@ -286,7 +206,7 @@ export async function generateStructured<T>(request: GenerateRequest<T>): Promis
         material_id: request.materialId,
         attempt_id: request.attemptId,
         stage: request.stage,
-        prompt_version: AI_PROMPT_VERSION,
+        prompt_version: request.promptVersion ?? AI_PROMPT_VERSION,
         schema_version: AI_SCHEMA_VERSION,
         provider,
         model: MODELS[provider],
@@ -309,7 +229,7 @@ export async function generateStructured<T>(request: GenerateRequest<T>): Promis
         material_id: request.materialId,
         attempt_id: request.attemptId,
         stage: request.stage,
-        prompt_version: AI_PROMPT_VERSION,
+        prompt_version: request.promptVersion ?? AI_PROMPT_VERSION,
         schema_version: AI_SCHEMA_VERSION,
         provider,
         model: MODELS[provider],
@@ -344,6 +264,9 @@ export async function generateAssessments(
 ): Promise<AssessmentBatch> {
   return generateStructured({
     ...context,
+    // 25 flashcards and 25 questions is a long answer: a real call needed about 35 s, and the Gemini SDK passes this value to
+    // the server as a deadline, so the default 35 s cut it off just before it finished.
+    timeoutMs: 90_000,
     stage: "assessments",
     schemaName: "omnave_assessments",
     schema: assessmentSchema,

@@ -38,9 +38,11 @@ test('PRODUCT_RULES.md establishes user-control and no-automatic-generation rule
   assert.match(productContent, /docs\/superpowers\/specs\/2026-10-21-omnave-study-desk-design\.md/, 'Should reference approved spec');
 });
 
-test('DESIGN_SYSTEM.md requires existing logo, responsive behavior, visible focus, and reduced motion', async () => {
+test('DESIGN_SYSTEM.md pins one logo, responsive behavior, visible focus, and reduced motion', async () => {
   const designContent = await readRepoFile('docs/design/DESIGN_SYSTEM.md');
-  assert.match(designContent, /existing.*logo/i, 'Design system must require existing logo');
+  // The owner replaced the logo on 2026-11-15; the rule is now "use this one mark and no other".
+  assert.match(designContent, /OmnaveMark/, 'Design system must name the one logo component');
+  assert.match(designContent, /Do not introduce any other logo/i, 'Design system must forbid other logos');
   assert.match(designContent, /responsive/i, 'Design system must require responsive behavior');
   assert.match(designContent, /visible focus|focus-visible/i, 'Design system must require visible focus');
   assert.match(designContent, /reduced-motion|prefers-reduced-motion/i, 'Design system must require reduced motion support');
@@ -58,4 +60,14 @@ test('ENGINEERING_RULES.md requires RLS, additive migrations, TDD, and preservin
   assert.match(engContent, /TDD|test-driven/i, 'Engineering rules must require TDD');
   assert.match(engContent, /unrelated changes/i, 'Engineering rules must require preservation of unrelated changes');
   assert.match(engContent, /docs\/superpowers\/specs\/2026-10-21-omnave-study-desk-design\.md/, 'Should reference approved spec');
+});
+
+test('DESIGN_SYSTEM.md documents the landing, auth and onboarding language and how the workspace adopts it', async () => {
+  const design = await readRepoFile('docs/design/DESIGN_SYSTEM.md');
+  assert.match(design, /## 14\. Brand surfaces: landing, auth and onboarding/);
+  for (const piece of ['Pill buttons', 'Glow and dot grid', 'Live previews', 'Floating chips', 'landing-float', 'landing-marquee', 'rounded-\[36px\]', 'useReducedMotion', 'Sample']) {
+    assert.match(design, new RegExp(piece), piece);
+  }
+  assert.match(design, /## 15\. Bringing the workspace in line/);
+  assert.match(design, /Retired/);
 });

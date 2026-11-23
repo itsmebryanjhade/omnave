@@ -1,11 +1,16 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { resolveDeskStorageMode } from './features/desk/storage/mode';
 
 /**
  * Next.js 16 Edge Proxy (formerly Middleware) to enforce authentication boundaries
  * Powered by Supabase SSR for secure token refresh.
  */
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const storageMode = resolveDeskStorageMode(path, request.nextUrl.search);
+  if (storageMode === 'local') return NextResponse.next({ request });
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -38,8 +43,6 @@ export async function proxy(request: NextRequest) {
     error,
   } = await supabase.auth.getUser();
 
-  const path = request.nextUrl.pathname;
-
   // 🔴 DIAGNOSTIC LOGS: Watch your terminal!
   console.log(`\n--- MIDDLEWARE TRIGGERED FOR: ${path} ---`);
   console.log(`Cookies present:`, request.cookies.getAll().map((cookie) => cookie.name).join(', '));
@@ -50,9 +53,9 @@ export async function proxy(request: NextRequest) {
   // 3. Your Custom Route Logic
   const isPublicAuthRoute = path === '/login' || path === '/signup';
   const isProtectedRoute = 
+    storageMode === 'hosted' ||
     path.startsWith('/home') || 
     path.startsWith('/library') || 
-    path.startsWith('/progress') || 
     path.startsWith('/profile') || 
     path.startsWith('/upload') || 
     path.startsWith('/lesson');

@@ -39,6 +39,26 @@
   /* Shimmer */
   --shimmer-base: rgba(0, 0, 0, 0.03);
   --shimmer-highlight: rgba(0, 0, 0, 0.06);
+
+  /* New shell (docs/design/DESIGN_SYSTEM.md section 12). Additive until the
+     old shell is retired; text on a tint always uses that tint's ink. */
+  --ux-canvas: #F7F3EE;
+  --ux-surface: #FFFFFF;
+  --ux-border: #EDE7DE;
+  --ux-ink: #1F1B2E;
+  --ux-muted: #5B5670;
+  --ux-brand: #6949a8;
+  --ux-brand-hover: #563b8c;
+  --ux-notes-bg: #E9E2F7;
+  --ux-notes-ink: #4B3485;
+  --ux-cards-bg: #FBE3D2;
+  --ux-cards-ink: #9A4A14;
+  --ux-quiz-bg: #F8D9DE;
+  --ux-quiz-ink: #9C2F45;
+  --ux-summary-bg: #D8F0E2;
+  --ux-summary-ink: #1F6B45;
+  --ux-import-bg: #DCEFFB;
+  --ux-import-ink: #1F5E8C;
 }
 
 /* Hide ambient glow orbs in Light Mode for a clean, solid canvas */
@@ -52,7 +72,7 @@
 html, body {
   font-family: var(--font-poppins), sans-serif;
   max-width: 100vw;
-  overflow-x: hidden !important;
+  overflow-x: clip !important; /* clip keeps position: sticky working; hidden would not */
   overscroll-behavior-x: none !important;
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
@@ -123,15 +143,97 @@ body::-webkit-scrollbar,
 
 @layer base {
   html, body {
-    background-color: #6949a8 !important;
+    background-color: var(--ux-canvas) !important;
     overscroll-behavior-x: none !important;
     touch-action: pan-y !important;
   }
 }
 
+/* Loading splash (components/BootSplash.tsx). Invisible until --boot-splash-delay, so fast loads never see it.
+   It gives up after 15 s on its own in case the app never starts (then the page underneath shows its state). */
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  background: var(--ux-canvas);
+  opacity: 0;
+  pointer-events: none;
+  animation: boot-splash-in 240ms ease-out var(--boot-splash-delay) forwards, boot-splash-out 300ms ease-in 15s forwards;
+}
+/* Set by BootSplash on <html> once the app is ready. */
+html[data-boot-splash="leaving"] .boot-splash { animation: boot-splash-leave 300ms ease-in forwards; }
+html[data-boot-splash="done"] .boot-splash { display: none; }
+@keyframes boot-splash-in { to { opacity: 1; pointer-events: auto; } }
+@keyframes boot-splash-out { to { opacity: 0; visibility: hidden; } }
+@keyframes boot-splash-leave { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+/* The mark builds itself: purple book, rose book, then the flashcard drops on top, then it breathes. */
+.boot-splash-piece { opacity: 0; animation: boot-splash-drop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+.boot-splash-piece-1 { animation-delay: var(--boot-splash-delay); }
+.boot-splash-piece-2 { animation-delay: calc(var(--boot-splash-delay) + 160ms); }
+.boot-splash-piece-3 { animation-delay: calc(var(--boot-splash-delay) + 320ms); }
+@keyframes boot-splash-drop { from { opacity: 0; transform: translateY(-9px); } to { opacity: 1; transform: none; } }
+.boot-splash-mark { transform-origin: center; animation: boot-splash-breathe 1.8s ease-in-out calc(var(--boot-splash-delay) + 900ms) infinite; }
+@keyframes boot-splash-breathe { 50% { transform: scale(1.045); } }
+.boot-splash-bar { width: 120px; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--ux-border); }
+.boot-splash-bar span { display: block; width: 40%; height: 100%; border-radius: 9999px; background: var(--ux-brand); animation: boot-splash-slide 1.2s ease-in-out infinite; }
+@keyframes boot-splash-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) {
+  /* Still: the whole splash may fade, but nothing inside moves. */
+  .boot-splash-mark, .boot-splash-mark *, .boot-splash-bar span { animation: none; }
+  .boot-splash-piece { opacity: 1; }
+  .boot-splash-bar span { width: 100%; opacity: 0.5; }
+}
+
+/* Workspace: dashboard cards rise in once when a page opens (section 14 "Section reveal", kept small and quick so
+   switching tabs never feels slow). Add an animation-delay of 60 to 120 ms for a gentle stagger. */
+@keyframes ds-rise { from { opacity: 0; transform: translateY(8px); } }
+.ds-rise { animation: ds-rise 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .ds-rise { animation: none; }
+}
+
+/* Landing: rows of feature previews that drift sideways forever (two copies, so -50% loops seamlessly). */
+@keyframes landing-marquee { to { transform: translateX(-50%); } }
+.landing-marquee { animation: landing-marquee var(--marquee-duration, 50s) linear infinite; }
+.landing-marquee-reverse { animation-direction: reverse; }
+.landing-marquee-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+/* Landing hero glows drift slowly. */
+@keyframes landing-float { 50% { transform: translate3d(0, -14px, 0) scale(1.04); } }
+.landing-float { animation: landing-float 9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  /* Still for reduced motion: the rows can be scrolled by hand instead. */
+  .landing-marquee, .landing-float { animation: none; }
+  .landing-marquee-mask { overflow-x: auto; }
+}
+
+/* Soft edges of the scrolling canvas: a light blur plus a fade to the canvas colour, strongest at the edge. */
+.canvas-edge {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.canvas-edge-top {
+  background: linear-gradient(to bottom, var(--ux-canvas), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent);
+  mask-image: linear-gradient(to bottom, #000 30%, transparent);
+}
+.canvas-edge-bottom {
+  background: linear-gradient(to top, var(--ux-canvas), transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
+  mask-image: linear-gradient(to top, #000 30%, transparent);
+}
+
 .pwa-safe-root {
   touch-action: pan-y !important;
-  overflow-x: hidden;
+  /* clip, not hidden: hidden makes this a scroll box, which breaks position: sticky on phones. */
+  overflow-x: clip;
   position: relative;
 }
 

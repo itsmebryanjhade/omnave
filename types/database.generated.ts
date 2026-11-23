@@ -465,6 +465,192 @@ export type Database = {
           },
         ]
       }
+      manual_quizzes: {
+        Row: { created_at: string; id: string; title: string; updated_at: string; user_id: string; version: number; workspace_id: string }
+        Insert: { created_at?: string; id: string; title: string; updated_at?: string; user_id: string; version?: number; workspace_id: string }
+        Update: { created_at?: string; id?: string; title?: string; updated_at?: string; user_id?: string; version?: number; workspace_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "manual_quizzes_workspace_user_fkey"
+            columns: ["workspace_id", "user_id"]
+            isOneToOne: true
+            referencedRelation: "study_workspaces"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      manual_quiz_questions: {
+        Row: { correct_answer: string; created_at: string; difficulty: string; explanation: string; id: string; options: Json; position: number; prompt: string; question_type: string; quiz_id: string; updated_at: string; user_id: string }
+        Insert: { correct_answer: string; created_at?: string; difficulty: string; explanation?: string; id: string; options?: Json; position: number; prompt: string; question_type: string; quiz_id: string; updated_at?: string; user_id: string }
+        Update: { correct_answer?: string; created_at?: string; difficulty?: string; explanation?: string; id?: string; options?: Json; position?: number; prompt?: string; question_type?: string; quiz_id?: string; updated_at?: string; user_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "manual_quiz_questions_quiz_user_fkey"
+            columns: ["quiz_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "manual_quizzes"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      manual_flashcard_sets: {
+        Row: { created_at: string; id: string; title: string; updated_at: string; user_id: string; version: number; workspace_id: string }
+        Insert: { created_at?: string; id?: string; title: string; updated_at?: string; user_id: string; version?: number; workspace_id: string }
+        Update: { created_at?: string; id?: string; title?: string; updated_at?: string; user_id?: string; version?: number; workspace_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "manual_flashcard_sets_workspace_user_fkey"
+            columns: ["workspace_id", "user_id"]
+            isOneToOne: true
+            referencedRelation: "study_workspaces"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      manual_flashcards: {
+        Row: { back: string; created_at: string; front: string; id: string; position: number; set_id: string; updated_at: string; user_id: string }
+        Insert: { back: string; created_at?: string; front: string; id: string; position: number; set_id: string; updated_at?: string; user_id: string }
+        Update: { back?: string; created_at?: string; front?: string; id?: string; position?: number; set_id?: string; updated_at?: string; user_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "manual_flashcards_set_user_fkey"
+            columns: ["set_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "manual_flashcard_sets"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      flashcard_review_sessions: {
+        Row: { completed_at: string | null; id: string; set_id: string; started_at: string; user_id: string }
+        Insert: { completed_at?: string | null; id?: string; set_id: string; started_at?: string; user_id: string }
+        Update: { completed_at?: string | null; id?: string; set_id?: string; started_at?: string; user_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "flashcard_review_sessions_set_user_fkey"
+            columns: ["set_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "manual_flashcard_sets"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      flashcard_review_events: {
+        Row: { back_snapshot: string; card_id: string | null; created_at: string; front_snapshot: string; id: string; idempotency_key: string; rating: string; session_id: string; set_id: string; user_id: string }
+        Insert: { back_snapshot: string; card_id?: string | null; created_at?: string; front_snapshot: string; id?: string; idempotency_key: string; rating: string; session_id: string; set_id: string; user_id: string }
+        Update: { back_snapshot?: string; card_id?: string | null; created_at?: string; front_snapshot?: string; id?: string; idempotency_key?: string; rating?: string; session_id?: string; set_id?: string; user_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "flashcard_review_events_session_user_fkey"
+            columns: ["session_id", "set_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "flashcard_review_sessions"
+            referencedColumns: ["id", "set_id", "user_id"]
+          },
+          {
+            foreignKeyName: "flashcard_review_events_card_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "manual_flashcards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      study_sources: {
+        Row: {
+          conversion_status: string | null
+          created_at: string
+          file_metadata: Json
+          id: string
+          markdown: string
+          original_file_name: string | null
+          original_file_path: string | null
+          original_file_size: number | null
+          original_file_type: string | null
+          source_type: string
+          title: string
+          updated_at: string
+          upload_idempotency_key: string | null
+          user_id: string
+          version: number
+          workspace_id: string
+        }
+        Insert: {
+          conversion_status?: string | null
+          created_at?: string
+          file_metadata?: Json
+          id?: string
+          markdown?: string
+          original_file_name?: string | null
+          original_file_path?: string | null
+          original_file_size?: number | null
+          original_file_type?: string | null
+          source_type?: string
+          title?: string
+          updated_at?: string
+          upload_idempotency_key?: string | null
+          user_id: string
+          version?: number
+          workspace_id: string
+        }
+        Update: {
+          conversion_status?: string | null
+          created_at?: string
+          file_metadata?: Json
+          id?: string
+          markdown?: string
+          original_file_name?: string | null
+          original_file_path?: string | null
+          original_file_size?: number | null
+          original_file_type?: string | null
+          source_type?: string
+          title?: string
+          updated_at?: string
+          upload_idempotency_key?: string | null
+          user_id?: string
+          version?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "study_sources_workspace_user_fkey"
+            columns: ["workspace_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "study_workspaces"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      study_workspaces: {
+        Row: {
+          created_at: string
+          id: string
+          last_opened_tab: string
+          last_position: Json
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_opened_tab?: string
+          last_position?: Json
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_opened_tab?: string
+          last_position?: Json
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       usage_ledger: {
         Row: {
           consumed_at: string | null
@@ -556,6 +742,50 @@ export type Database = {
           attempt_status: Database["public"]["Enums"]["processing_attempt_status"]
           material_id: string
         }[]
+      }
+      create_note_workspace: {
+        Args: { p_markdown: string; p_title: string }
+        Returns: Json
+      }
+      create_upload_workspace: {
+        Args: { p_file_name: string; p_file_size: number; p_file_type: string; p_idempotency_key: string }
+        Returns: Json
+      }
+      create_manual_flashcard_set: {
+        Args: { p_cards: Json; p_title: string }
+        Returns: Json
+      }
+      create_manual_quiz: {
+        Args: { p_questions: Json; p_quiz_id: string; p_title: string; p_workspace_id: string | null }
+        Returns: Json
+      }
+      save_manual_quiz: {
+        Args: { p_expected_version: number; p_questions: Json; p_quiz_id: string; p_title: string }
+        Returns: Json
+      }
+      delete_manual_quiz: {
+        Args: { p_quiz_id: string }
+        Returns: Json
+      }
+      save_manual_flashcard_set: {
+        Args: { p_cards: Json; p_expected_version: number; p_set_id: string; p_title: string }
+        Returns: Json
+      }
+      delete_manual_flashcard_set: {
+        Args: { p_set_id: string }
+        Returns: Json
+      }
+      start_flashcard_review_session: {
+        Args: { p_set_id: string }
+        Returns: Json
+      }
+      record_flashcard_review_event: {
+        Args: { p_card_id: string; p_idempotency_key: string; p_rating: string; p_session_id: string }
+        Returns: Json
+      }
+      complete_flashcard_review_session: {
+        Args: { p_session_id: string }
+        Returns: Json
       }
       get_operational_health: { Args: { p_hours?: number }; Returns: Json }
       get_usage_summary: { Args: { p_user_id: string }; Returns: Json }
@@ -685,6 +915,37 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "usage_ledger"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_note_source: {
+        Args: {
+          p_expected_version: number
+          p_markdown: string
+          p_source_id: string
+          p_title: string
+        }
+        Returns: {
+          conversion_status: string | null
+          created_at: string
+          file_metadata: Json
+          id: string
+          markdown: string
+          original_file_name: string | null
+          original_file_path: string | null
+          original_file_size: number | null
+          original_file_type: string | null
+          source_type: string
+          title: string
+          updated_at: string
+          user_id: string
+          version: number
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "study_sources"
           isOneToOne: true
           isSetofReturn: false
         }

@@ -46,3 +46,20 @@ test('DeskPreviewClient showcases MarkdownNoteEditor across all save states', as
   assert.match(clientSource, /conflict/);
   assert.match(clientSource, /error/);
 });
+
+test('DeskPreviewClient exposes the manual flashcard mock only in its preview flow', async () => {
+  const clientSource = await readComponent('app/desk/preview/DeskPreviewClient.tsx');
+  const landingSource = await readComponent('features/desk/components/DeskLanding.tsx');
+  const flashcardSource = await readComponent('features/desk/components/ManualFlashcardPreview.tsx');
+  assert.match(clientSource, /ManualFlashcardPreview/);
+  assert.match(clientSource, /onCreateFlashcardSet=/);
+  assert.match(flashcardSource, /Preview only/);
+  assert.match(flashcardSource, /onRetry=/);
+  assert.match(flashcardSource, /Again[\s\S]*Hard[\s\S]*Good[\s\S]*Easy/);
+  assert.match(flashcardSource, /min-h-\[44px\]/);
+  assert.match(flashcardSource, /focus-visible:ring-2/);
+  assert.match(flashcardSource, /motion-reduce:transition-none/);
+  assert.match(landingSource, /onCreateFlashcardSet\?:/);
+  assert.match(landingSource, /New flashcard set/);
+  assert.match(landingSource, /New flashcard deck \(coming soon\)/);
+});

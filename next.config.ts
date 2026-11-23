@@ -1,9 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['pdf-parse'],
+  serverExternalPackages: ['pdf-parse', '@firecrawl/anydoc'],
   turbopack: {},
   poweredByHeader: false,
+  // The cloud dashboard at /home is retired in favour of the merged Home (UX shell U5); its file is kept for now.
+  async redirects() {
+    return [{ source: '/home', destination: '/desk', permanent: false }];
+  },
   async headers() {
     return [{
       source: '/:path*',

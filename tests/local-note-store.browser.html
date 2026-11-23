@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Local note storage verification</title>
+<h1>Local note storage verification</h1>
+<p>Synthetic notes on a separate localhost origin. No account or cloud requests.</p>
+<p id="status" role="status">Running…</p>
+<ol id="results"></ol>
+<a id="reopen" hidden>Verify saved note after page reload</a>
+<script type="importmap">{"imports":{"#note-model":"/features/desk/noteModel.ts"}}</script>
+<script type="module">
+  const status = document.querySelector('#status');
+  let failed = 0;
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const rejects = async (operation, code) => {
+    try { await operation(); } catch (error) {
+      assert(error.code === code, `Expected ${code}, received ${error.code}: ${error.message}`);
+      return;
+    }
+    throw new Error(`Expected ${code}, but operation succeeded`);
+  };
+  const check = async (name, action) => {
+    const item = document.createElement('li');
+    try { await action(); item.textContent = `PASS: ${name}`; }
+    catch (error) { failed++; item.textContent = `FAIL: ${name}: ${error.message}`; }
+    document.querySelector('#results').append(item);
+  };
+  const finish = () => { status.textContent = failed ? `${failed} failed` : 'All checks passed'; status.dataset.result = failed ? 'fail' : 'pass'; };
+
+  try {
+    const { getOrCreateLocalLibraryId, openLocalNotes } = await import('/features/desk/storage/localNotes.ts');
+    const query = new URLSearchParams(location.search);
+    if (query.has('writer')) {
+      addEventListener('message', async (event) => {
+        if (event.origin !== location.origin || event.source !== parent || event.data.kind !== 'save') return;
+        try {
+          const store = await openLocalNotes(event.data.libraryId);
+          const value = await store.saveNote(event.data.input);
+          parent.postMessage({ id: event.data.id, value }, location.origin);
+        } catch (error) {
+          parent.postMessage({ id: event.data.id, error: { code: error.code, status: error.status, message: error.message } }, location.origin);
+        }
+      });
+      parent.postMessage({ kind: 'ready' }, location.origin);
+    } else if (query.has('reopen')) {
+      await check('a saved note survives full page reload', async () => {
+        const store = await openLocalNotes(query.get('library'));
+        const note = await store.getWorkspace(query.get('reopen'));
+        assert(note.title === 'Concurrent winner A' || note.title === 'Concurrent winner B', 'Committed title missing after reload');
+        assert(note.note.version === 3, 'Committed revision missing after reload');
+        assert(note.note.markdown === '# concurrent edit', 'Committed content missing after reload');
+      });
+      finish();
+    } else {
+      let libraryId, store, created;
+      await check('concurrent first opens retain one stable local library identity', async () => {
+        const ids = await Promise.all([getOrCreateLocalLibraryId(), getOrCreateLocalLibraryId()]);
+        assert(ids[0] === ids[1] && /^[0-9a-f-]{36}$/i.test(ids[0]), 'Library identity changed');
+        libraryId = ids[0];
+        store = await openLocalNotes(libraryId);
+      });
+      await check('a new note stores its title, body, and initial revision', async () => {
+        created = await store.createNoteWorkspace({ title: '  Biology  ', markdown: '# First note' });
+        assert(created.title === 'Biology' && created.note.title === 'Biology', 'Title normalization failed');
+        assert(created.note.markdown === '# First note' && created.note.version === 1, 'Note fields missing');
+        assert(created.id === created.note.workspaceId && created.note.id !== created.id, 'IDs are not linked correctly');
+      });
+      await check('a fresh store connection retrieves committed content', async () => {
+        const reopened = await openLocalNotes(libraryId);
+        const note = await reopened.getWorkspace(created.id);
+        assert(note.title === 'Biology' && note.note.markdown === '# First note', 'Committed content missing');
+      });
+      await check('saving changes the note revision and recent workspace title together', async () => {
+        const saved = await store.saveNote({ sourceId: created.note.id, expectedVersion: 1, title: 'Renamed biology', markdown: '# Edited' });
+        const rows = await store.listRecentWorkspaces();
+        assert(saved.version === 2 && saved.markdown === '# Edited', 'Save result incorrect');
+        assert(rows.find(row => row.id === created.id)?.title === 'Renamed biology', 'Recent title stayed stale');
+        assert((await store.listRecentWorkspaces(0)).length === 1, 'Recent limit was not bounded');
+      });
+      await check('other libraries cannot read or modify this note', async () => {
+        const other = await openLocalNotes(crypto.randomUUID());
+        await rejects(() => other.getWorkspace(created.id), 'WORKSPACE_NOT_FOUND');
+        await rejects(() => other.saveNote({ sourceId: created.note.id, expectedVersion: 2, title: 'Wrong library', markdown: '' }), 'SOURCE_NOT_FOUND');
+        assert((await other.listRecentWorkspaces()).length === 0, 'Other-library rows were exposed');
+      });
+      await check('invalid input is rejected without adding a workspace', async () => {
+        const before = (await store.listRecentWorkspaces()).length;
+        await rejects(() => openLocalNotes('invalid'), 'INVALID_LIBRARY_ID');
+        await rejects(() => store.getWorkspace('invalid'), 'INVALID_WORKSPACE_ID');
+        await rejects(() => store.createNoteWorkspace({ title: 12 }), 'INVALID_TITLE');
+        assert((await store.listRecentWorkspaces()).length === before, 'Invalid input created a row');
+      });
+
+      const createWriter = () => new Promise((resolve, reject) => {
+        const frame = document.createElement('iframe');
+        frame.hidden = true;
+        frame.src = '/?writer=1';
+        const timer = setTimeout(() => reject(new Error('Writer frame did not load')), 5000);
+        const onReady = (event) => {
+          if (event.origin !== location.origin || event.source !== frame.contentWindow || event.data.kind !== 'ready') return;
+          clearTimeout(timer);
+          removeEventListener('message', onReady);
+          resolve({
+            save(input) {
+              return new Promise((done, fail) => {
+                const id = crypto.randomUUID();
+                const reply = (message) => {
+                  if (message.origin !== location.origin || message.source !== frame.contentWindow || message.data.id !== id) return;
+                  removeEventListener('message', reply);
+                  if (message.data.error) fail(message.data.error); else done(message.data.value);
+                };
+                addEventListener('message', reply);
+                frame.contentWindow.postMessage({ kind: 'save', id, libraryId, input }, location.origin);
+              });
+            },
+            remove() { frame.remove(); },
+          });
+        };
+        addEventListener('message', onReady);
+        document.body.append(frame);
+      });
+      await check('independent browsing contexts cannot overwrite the same source revision', async () => {
+        const writers = await Promise.all([createWriter(), createWriter()]);
+        try {
+          const changes = ['Concurrent winner A', 'Concurrent winner B'].map(title => ({ sourceId: created.note.id, expectedVersion: 2, title, markdown: '# concurrent edit' }));
+          const outcomes = await Promise.allSettled(writers.map((writer, index) => writer.save(changes[index])));
+          assert(outcomes.filter(result => result.status === 'fulfilled').length === 1, 'Expected exactly one committed writer');
+          const conflict = outcomes.find(result => result.status === 'rejected');
+          assert(conflict?.reason.code === 'SOURCE_VERSION_CONFLICT' && conflict.reason.status === 409, 'Losing writer did not get a conflict');
+          const persisted = await store.getWorkspace(created.id);
+          assert(persisted.note.version === 3 && persisted.note.markdown === '# concurrent edit', 'Winner was not stored exactly once');
+        } finally { writers.forEach(writer => writer.remove()); }
+      });
+      await check('a failed write preserves the previous note and reports a storage failure', async () => {
+        const before = await store.getWorkspace(created.id);
+        const originalPut = IDBObjectStore.prototype.put;
+        try {
+          IDBObjectStore.prototype.put = function () { throw new DOMException('Synthetic quota failure', 'QuotaExceededError'); };
+          await rejects(() => store.saveNote({ sourceId: created.note.id, expectedVersion: 3, title: 'Must not persist', markdown: 'unsaved' }), 'LOCAL_STORAGE_QUOTA_EXCEEDED');
+        } finally { IDBObjectStore.prototype.put = originalPut; }
+        assert(JSON.stringify(await store.getWorkspace(created.id)) === JSON.stringify(before), 'Failed write modified committed data');
+      });
+      if (!failed) {
+        const reopen = document.querySelector('#reopen');
+        reopen.href = `/?library=${encodeURIComponent(libraryId)}&reopen=${encodeURIComponent(created.id)}`;
+        reopen.hidden = false;
+      }
+      finish();
+    }
+  } catch (error) {
+    await check('local storage module is available', () => { throw error; });
+    finish();
+  }
+</script>
+</html>

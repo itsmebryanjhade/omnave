@@ -1,83 +1,31 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigation } from '@/context/NavigationContext';
+import React from 'react';
+import { usePathname, useSelectedLayoutSegments } from 'next/navigation';
+import { motion, useReducedMotion } from 'framer-motion';
 
+/**
+ * Page switches: the old page leaves at once and the new one fades in briefly.
+ * No exit animation and no slide: keeping the exiting page on screen overlapped both pages' text and cards.
+ */
 export default function Template({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '';
-  const { currentPath, prevPath } = useNavigation();
-
-  // Capture the pathname when this template instance was mounted
-  const [mountedPath] = useState(pathname);
-
-  const isHome = (path: string) => path.startsWith('/home');
-  const isLibraryOrLesson = (path: string) => path.startsWith('/library') || path.startsWith('/lesson');
-  const isProgress = (path: string) => path.startsWith('/progress');
-  const isProfile = (path: string) => path.startsWith('/profile');
-
-  // Determine transition type
-  const getTransitionType = (current: string, prev: string) => {
-    if (
-      (isHome(current) && isLibraryOrLesson(prev)) ||
-      (isLibraryOrLesson(current) && isHome(prev))
-    ) {
-      return 'home-library-lesson';
-    }
-    if (
-      (isProgress(current) && isProfile(prev)) ||
-      (isProfile(current) && isProgress(prev))
-    ) {
-      return 'progress-profile';
-    }
-    return 'default';
-  };
-
-  const isEntering = mountedPath === currentPath;
-  
-  // Resolve transition type based on whether we are entering or exiting
-  const transitionType = isEntering
-    ? getTransitionType(currentPath, prevPath)
-    : getTransitionType(currentPath, mountedPath);
-
-  const isHomeLibraryTransition = transitionType === 'home-library-lesson';
-
-  const variants = {
-    initial: {
-      opacity: 0,
-      y: isHomeLibraryTransition ? -20 : 0,
-    },
-    animate: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.25,
-        ease: 'easeOut' as const,
-      },
-    },
-    exit: {
-      opacity: 0,
-      y: isHomeLibraryTransition ? -20 : 0,
-      transition: {
-        duration: 0.25,
-        ease: 'easeIn' as const,
-      },
-    },
-  };
+  // Key on the page Next.js actually renders, not the address bar. The offline Desk shell changes the address with
+  // History while the same page stays mounted; keying on the path would mount that page twice and drop unsaved typing.
+  const segments = useSelectedLayoutSegments();
+  const pageKey = segments.join('/') || pathname;
+  const shouldReduceMotion = useReducedMotion();
 
   return (
-    <AnimatePresence mode="popLayout">
-      <motion.main
-        key={pathname}
-        initial="initial"
-        animate="animate"
-        exit="exit"
-        variants={variants}
-        className="w-full flex-1 flex flex-col"
-      >
-        {children}
-      </motion.main>
-    </AnimatePresence>
+    <motion.main
+      key={pageKey}
+      // Same first render on server and client (the server cannot know the motion setting); reduced motion makes it instant.
+      initial={{ opacity: 0.6 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: shouldReduceMotion ? 0 : 0.12, ease: 'easeOut' }}
+      className="w-full flex-1 flex flex-col"
+    >
+      {children}
+    </motion.main>
   );
 }

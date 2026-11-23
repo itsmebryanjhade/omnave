@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Save and transfer verification</title>
+<h1>Save and transfer verification</h1><p>Synthetic materials only. Uses native local storage and file packages; no account upload, AI calls or credits.</p>
+<button id="run">Run save and file-transfer checks</button><p id="status" role="status">Ready</p><ol id="results"></ol>
+<button id="download" disabled>Download verified study package</button><button id="edit" disabled>Make a later edit to the test source</button><div id="links"></div>
+<script type="importmap">{}</script><script type="module">
+import {getOrCreateLocalLibraryId,openLocalNotes} from '/features/desk/storage/localNotes.ts';
+import {makeRegenerationPlan,parseRegenerationReply} from '#regeneration';
+import {parsePackage} from '#parse-package';
+import {planImport} from '#import-plan';
+import {importPackage} from '#import-package';
+import {refsForSources} from '#source-revisions';
+const uuid=()=>crypto.randomUUID(),now=()=>new Date().toISOString();
+const assert=(value,message)=>{if(!value)throw new Error(message);};
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const check=async(name,run)=>{const li=document.createElement('li');try{await run();li.textContent='PASS: '+name;}catch(e){li.textContent='FAIL: '+name+': '+e.message;throw e;}finally{document.querySelector('#results').append(li);}};
+let sender,alpha,prepared;
+const snapshot=w=>({workspaceId:w.id,noteId:w.note.id,title:w.note.title,text:w.note.markdown,version:w.note.version,method:'ai'});
+const draftFor=(target,selection,source,value)=>{
+ const plan=makeRegenerationPlan(target,selection,source,'');
+ return {id:uuid(),plan,reply:parseRegenerationReply({replacements:plan.items.map(item=>({targetId:item.id,value,evidence:['Mitochondria release usable energy from nutrients.']}))},plan),version:1,createdAt:now(),updatedAt:now()};
+};
+const commit=async(store,pkg)=>{const plan=planImport(await store.portable.snapshot(),pkg,uuid,now());return {plan,result:await importPackage(pkg,plan,store.portable,{newId:uuid,now:now()})};};
+document.querySelector('#run').onclick=async()=>{
+ document.querySelector('#run').disabled=true;
+ try{
+  sender=await openLocalNotes(await getOrCreateLocalLibraryId());
+  alpha=await sender.createNoteWorkspace({title:'Safe transfer source',markdown:'The cell membrane controls movement into and out of the cell. Mitochondria release usable energy from nutrients.'});
+  const beta=await sender.createNoteWorkspace({title:'Safe transfer second source',markdown:'DNA stores genetic information. Cells are the basic units of life, and their membranes control movement.'});
+  const oldSource={...snapshot(alpha),additionalSources:[snapshot(beta)]};
+  await sender.attachments.save(alpha.id,[beta.id],0);
+  await sender.saveNote({sourceId:alpha.note.id,title:alpha.title,markdown:alpha.note.markdown+' A saved revision two.',expectedVersion:1});
+  alpha=await sender.getWorkspace(alpha.id);const source={...snapshot(alpha),additionalSources:[snapshot(beta)]};
+  const cards=[{id:uuid(),front:'Old energy question?',back:'My earlier answer',sourceRefs:refsForSources(oldSource).slice(0,1)},{id:uuid(),front:'A card to keep',back:'Keep exactly',sourceRefs:refsForSources(oldSource).slice(1)}];
+  let {set}=await sender.flashcards.createSet('Safe transfer deck',cards,oldSource);
+  await sender.attachments.save(set.workspaceId,[alpha.id,beta.id],0);
+  const session=await sender.flashcards.startSession(set.id);for(const card of cards)await sender.flashcards.recordEvent(session.id,{cardId:card.id,rating:'good',idempotencyKey:uuid()});await sender.flashcards.completeSession(session.id);
+  let draft=await sender.regeneration.receive(draftFor({kind:'flashcards',data:set},[cards[0].id],source,{front:'Reviewed energy question',back:'Mitochondria release usable energy.'}));await sender.regeneration.apply(draft.id,1);set=await sender.flashcards.getSet(set.id);
+  const pending=await sender.regeneration.receive(draftFor({kind:'flashcards',data:set},[cards[1].id],source,{front:'UNACCEPTED DRAFT',back:'Must not transfer as accepted content.'}));
+  const summary=await sender.summaries.create(alpha.id,{title:'Safe transfer summary',markdown:'Before.\n\nOld energy paragraph.\n\nAfter.\n'}),start=summary.markdown.indexOf('Old energy');
+  draft=await sender.regeneration.receive(draftFor({kind:'summary',data:summary},{start,end:start+'Old energy paragraph.'.length},source,'Reviewed: mitochondria release usable energy.'));await sender.regeneration.apply(draft.id,1);
+  const questions=[{id:uuid(),type:'true-false',prompt:'Energy is released by mitochondria.',options:['true','false'],correctAnswer:'true',explanation:'',difficulty:'easy'},{id:uuid(),type:'true-false',prompt:'DNA stores genetic information.',options:['true','false'],correctAnswer:'true',explanation:'',difficulty:'easy'}];
+  const {quiz}=await sender.quizzes.createQuiz({id:uuid(),workspaceId:alpha.id,title:'Safe transfer quiz',questions});await sender.quizzes.recordAttempt({quizId:quiz.id,answers:Object.fromEntries(questions.map(q=>[q.id,'true'])),selfGrades:{},idempotencyKey:uuid()});
+  draft=await sender.regeneration.receive(draftFor({kind:'quiz',data:quiz},[questions[0].id],source,{type:'true-false',prompt:'Reviewed: mitochondria release usable energy.',options:[],correctAnswer:'true',explanation:'The selected source states this.',difficulty:'moderate'}));await sender.regeneration.apply(draft.id,1);
+  const original=new Blob(['Original UTF-8 file: cells, DNA, energy.\n'],{type:'text/plain'}),uploaded=await sender.imports.createImport({importKey:uuid(),fileName:'safe-transfer-original.txt',size:original.size,fileType:original.type,blob:original});await sender.imports.markProcessing(uploaded.id);await sender.imports.complete(uploaded.id,'# Converted working copy\n\nCells and energy.');
+  let parsed;
+  const ids=[alpha.id,beta.id,set.workspaceId,uploaded.id];
+  await check('v2 export contains committed reviewed work and omits unaccepted drafts/receipts',async()=>{
+   prepared=await sender.portable.exportWorkspaces(ids,{includeHistory:true});parsed=await parsePackage(prepared.blob);
+   assert(parsed.manifest.schemaVersion===2&&parsed.workspaces.length===4,'wrong format or workspace count');
+   const deck=parsed.workspaces.find(w=>w.id===set.workspaceId).flashcardSets[0];assert(deck.cards[0].front==='Reviewed energy question'&&deck.cards[1].front==='A card to keep','accepted content wrong');
+   assert(!JSON.stringify(parsed).includes('UNACCEPTED DRAFT')&&!parsed.manifest.entries.some(e=>/draft|receipt/i.test(e.name)),'unaccepted work leaked');
+   assert((await sender.regeneration.list(set.workspaceId)).some(d=>d.id===pending.id),'sender draft was lost');
+  });
+  const receiver=await openLocalNotes(uuid());
+  await check('preview writes nothing; receiver imports complete workspaces into an independent Library',async()=>{
+   const plan=planImport(await receiver.portable.snapshot(),parsed,uuid,now());assert((await receiver.listRecentWorkspaces(50)).length===0,'preview wrote data');
+   const result=await importPackage(parsed,plan,receiver.portable,{newId:uuid,now:now()});assert(!result.failed&&result.imported===4,'native receiver import failed: '+result.failed?.error.message);
+  });
+  await check('reopened receiver retains both source revisions, attachments, summary passages and original bytes',async()=>{
+   const received=await receiver.flashcards.getSet(set.id);assert(received.source.version===1&&received.cards[0].source.version===2&&received.cards[0].sourceRefs[0].version===2,'mixed revisions lost');assert(same(received.cards[1],cards[1]),'untouched card changed');
+   const attached=await receiver.attachments.load(set.workspaceId);assert(attached.attachedSources.length===2&&attached.attachedSources[0].version===2,'attached copies lost');
+   const receivedSummary=await receiver.summaries.getForWorkspace(alpha.id);assert(receivedSummary.markdown==='Before.\n\nReviewed: mitochondria release usable energy.\n\nAfter.\n'&&receivedSummary.passages[0].source.version===2,'summary/passage history lost');
+   const receivedQuiz=await receiver.quizzes.getQuiz(quiz.id);assert(receivedQuiz.questions[0].source.version===2&&same(receivedQuiz.questions[1],questions[1]),'question provenance or untouched question changed');
+   assert(await (await receiver.imports.getOriginal(uploaded.id)).blob.text()===await original.text(),'original bytes changed');
+   assert((await receiver.regeneration.list(set.workspaceId)).length===0,'received an unaccepted regeneration draft');
+  });
+  await check('repeat import preserves stable IDs without duplicating reviews or attempts',async()=>{
+   const before=await receiver.portable.snapshot(),{result}=await commit(receiver,parsed),after=await receiver.portable.snapshot();
+   assert(!result.failed&&result.unchanged===4&&result.imported===0&&result.copies===0,'repeat created copies');
+   assert(before.flashcardEvents.length===2&&after.flashcardEvents.length===2&&after.quizAttempts.length===1,'history duplicated or lost');assert(same(before.flashcardEvents,after.flashcardEvents)&&same(before.quizAttempts,after.quizAttempts),'historical snapshots changed');
+  });
+  await check('conflict copies protect receiver edits and remap replacement sources to the imported copy',async()=>{
+   const conflicting=await openLocalNotes(uuid());await conflicting.restoreNote({...alpha,title:'Receiver PRIVATE edit',note:{...alpha.note,title:'Receiver PRIVATE edit',markdown:'Private receiver text',version:3}});
+   const {plan,result}=await commit(conflicting,parsed);assert(!result.failed&&result.copies===1,'conflict copy failed');
+   const copy=plan.workspaces.find(p=>p.sourceId===alpha.id);assert((await conflicting.getWorkspace(alpha.id)).note.markdown==='Private receiver text','receiver edit overwritten');
+   const received=await conflicting.flashcards.getSet(set.id);assert(received.cards[0].source.workspaceId===copy.workspaceId&&received.cards[0].sourceRefs[0].noteId===copy.workspace.note.id,'replacement source failed to follow the copy');
+   assert((await conflicting.summaries.getForWorkspace(copy.workspaceId)).passages[0].source.workspaceId===copy.workspaceId,'passage provenance not remapped');
+  });
+  await check('storage failure leaves no partial original/document and keeps earlier workspaces complete',async()=>{
+   const full=await openLocalNotes(uuid()),plan=planImport(await full.portable.snapshot(),parsed,uuid,now()),add=IDBObjectStore.prototype.add;
+   IDBObjectStore.prototype.add=function(...args){if(this.name==='originals')throw new DOMException('Verification quota','QuotaExceededError');return add.apply(this,args);};
+   let result;try{result=await importPackage(parsed,plan,full.portable,{newId:uuid,now:now()});}finally{IDBObjectStore.prototype.add=add;}
+   assert(result.failed?.error.code==='LOCAL_STORAGE_QUOTA_EXCEEDED','quota not reported');const saved=await full.portable.snapshot();assert(!saved.workspaces.some(w=>w.id===uploaded.id)&&saved.originals.length===0,'partial document/original committed');
+  });
+  document.querySelector('#download').disabled=false;document.querySelector('#edit').disabled=false;
+  const link=document.createElement('a');link.href='/desk/'+set.workspaceId;link.textContent='Open saved transfer deck in the main Desk';document.querySelector('#links').append(link);
+  document.querySelector('#status').textContent='All six native save/file-transfer checks passed. Account transfer was not used.';
+ }catch(error){document.querySelector('#status').textContent='FAILED: '+error.message;}
+};
+document.querySelector('#download').onclick=()=>{const url=URL.createObjectURL(prepared.blob),a=document.createElement('a');a.href=url;a.download='omnave-safe-transfer-verification.omnave';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+document.querySelector('#edit').onclick=async()=>{const latest=await sender.getWorkspace(alpha.id);await sender.saveNote({sourceId:latest.note.id,title:'Safe transfer source — later edit',markdown:latest.note.markdown+'\nLATER LOCAL EDIT MUST SURVIVE IMPORT.',expectedVersion:latest.note.version});document.querySelector('#status').textContent='Later test-source edit saved. Importing the downloaded file must keep it and create a copy.';};
+</script></html>

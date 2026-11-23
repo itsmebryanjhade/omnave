@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanNotifications } from '@/lib/notifications';
 import React, {
   createContext,
   useContext,
@@ -7,7 +8,10 @@ import React, {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
 } from 'react';
+import { createCloudGate, exposedAuthLoading, knownAccount, type KnownAccount } from '../features/desk/storage/authBoundary';
+import { useDeskStorageMode } from '../features/desk/storage/useDeskStorageMode';
 import {
   compileCentralStats,
   type CentralStats,
@@ -48,7 +52,9 @@ export interface Notification {
   type: string;
   title: string;
   desc: string;
+  /** Label kept for older saved items; new ones show the age from createdAt. */
   time: string;
+  createdAt?: string;
   isRead: boolean;
   progress?: number;
   progressStatus?: string;
@@ -65,6 +71,8 @@ export interface User extends SupabaseUser {
 
 interface UserContextType {
   user: User | null;
+  /** Who is signed in, for display. On local Desk pages it comes from the device cache, since they never call the cloud. */
+  account: KnownAccount | null;
   xp: number;
   streak: number;
   docCount: number;
@@ -86,6 +94,7 @@ interface UserContextType {
   completeOnboarding: () => Promise<void>;
   notifications: Notification[];
   markNotificationAsRead: (id: string) => void;
+  markAllNotificationsAsRead: () => void;
   clearAllNotifications: () => void;
   addNotification: (notification: Omit<Notification, 'isRead'>) => void;
   removeNotification: (id: string) => void;
@@ -102,6 +111,20 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   // Auth state
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // False until a real cloud session check completes; reset whenever local/unresolved mode is entered.
+  const [settled, setSettled] = useState(false);
+  // The account this browser last signed in as, read from the device cache on local pages (display only).
+  const [deviceAccount, setDeviceAccount] = useState<KnownAccount | null>(null);
+
+  // Local Desk mode never touches cloud auth, stats, realtime or sync. The gate also makes responses
+  // that were started before a local/unresolved transition stale.
+  const mode = useDeskStorageMode();
+  const cloudEnabled = mode !== undefined && mode !== 'local';
+  const gateRef = useRef(createCloudGate());
+  // Updated in an effect declared before the auth effect (not during render) so discarded renders cannot flip it.
+  useEffect(() => {
+    gateRef.current.setMode(mode);
+  }, [mode]);
 
   // Onboarding state
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(true);
@@ -123,13 +146,16 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   // ── Data fetching ────────────────────────────────────────────────────────────
 
   const loadUserData = useCallback(async (activeUser: any) => {
-    if (!activeUser) return;
+    const gate = gateRef.current;
+    const token = gate.begin();
+    if (!activeUser || token === null) return;
     try {
       const [userStats, userLessons, scores] = await Promise.all([
         ProgressService.getUserStats(activeUser.id).catch(() => null),
         LessonService.getLessons(activeUser.id).catch(() => []),
         ProgressService.getQuizScores(activeUser.id).catch(() => []),
       ]);
+      if (!gate.isCurrent(token)) return; // entered local mode while loading: drop stale response
 
       if (userStats) {
         setXp(userStats.xp);
@@ -181,9 +207,13 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
    * Called after quiz completions, lesson uploads, etc.
    */
   const refreshUser = useCallback(async () => {
+    const gate = gateRef.current;
+    const token = gate.begin();
+    if (token === null) return;
     try {
       const supabase = createClient();
       const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!gate.isCurrent(token)) return;
       if (!authUser) {
         if (typeof window !== 'undefined') {
           const cachedSession = localStorage.getItem('omnave_cached_user');
@@ -211,7 +241,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       await loadUserData(baseUser);
     } catch (err) {
       console.error('[UserContext] refreshUser error:', err);
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && gate.isCurrent(token)) {
         const cachedSession = localStorage.getItem('omnave_cached_user');
         if (cachedSession) {
           const cachedUser = JSON.parse(cachedSession);
@@ -220,14 +250,36 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } finally {
-      setLoading(false);
+      if (gate.isCurrent(token)) setLoading(false);
     }
   }, [loadUserData]);
 
   // ── Reactive auth subscription & initialization ──────────────────────────────
 
   useEffect(() => {
-    let isMounted = true;
+    if (!cloudEnabled) {
+      // Local/unresolved mode: no auth, stats or realtime. Reset cloud state without touching the
+      // legacy cache or the local library, and require a real session check on return to cloud mode.
+      setSettled(false);
+      setUser(null);
+      try { setDeviceAccount(knownAccount(localStorage.getItem('omnave_cached_user'))); } catch { setDeviceAccount(null); }
+      setXp(0);
+      setStreak(0);
+      setHighestStreak(0);
+      setLastStudyDate(null);
+      setLessons([]);
+      setDocCount(0);
+      setQuizScores([]);
+      setQuizzesCount(0);
+      setAvgScore(0);
+      setBestScore(0);
+      return;
+    }
+
+    const gate = gateRef.current;
+    const token = gate.begin();
+    let mounted = true;
+    const live = () => mounted && gate.isCurrent(token);
     const supabase = createClient();
 
     const initializeAuth = async () => {
@@ -239,18 +291,21 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           const cachedSession = localStorage.getItem('omnave_cached_user');
           if (cachedSession) {
             const cachedUser = JSON.parse(cachedSession);
-            if (isMounted) {
+            if (live()) {
               setUser(cachedUser);
               await loadUserData(cachedUser);
             }
           }
-          if (isMounted) setLoading(false);
+          if (live()) {
+            setLoading(false);
+            setSettled(true);
+          }
           return;
         }
 
         const { data: { session } } = await supabase.auth.getSession();
         const authUser = session?.user ?? null;
-        if (authUser && isMounted) {
+        if (authUser && live()) {
           const baseUser: User = {
             ...authUser,
             plan_type: 'free',
@@ -261,7 +316,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           setUser(baseUser);
           localStorage.setItem('omnave_cached_user', JSON.stringify(baseUser));
           await loadUserData(baseUser);
-        } else if (isMounted) {
+        } else if (live()) {
           const cachedSession = localStorage.getItem('omnave_cached_user');
           if (cachedSession) {
             const cachedUser = JSON.parse(cachedSession);
@@ -274,7 +329,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         try {
           if (typeof window !== 'undefined') {
             const cachedSession = localStorage.getItem('omnave_cached_user');
-            if (cachedSession && isMounted) {
+            if (cachedSession && live()) {
               const cachedUser = JSON.parse(cachedSession);
               setUser(cachedUser);
               await loadUserData(cachedUser);
@@ -284,8 +339,9 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           console.error('[UserContext] Failed to load cached user:', cacheErr);
         }
       } finally {
-        if (isMounted) {
+        if (live()) {
           setLoading(false);
+          setSettled(true);
         }
       }
     };
@@ -294,7 +350,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, session) => {
-        if (!isMounted) return;
+        if (!live()) return;
         try {
           const authUser = session?.user ?? null;
           if (authUser) {
@@ -325,18 +381,27 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         } catch (err) {
           console.error('[UserContext] onAuthStateChange handler error:', err);
         } finally {
-          if (isMounted) {
+          if (live()) {
             setLoading(false);
+            setSettled(true);
           }
         }
       }
     );
 
     return () => {
-      isMounted = false;
+      mounted = false;
       subscription.unsubscribe();
     };
-  }, [loadUserData]);
+  }, [cloudEnabled, loadUserData]);
+
+  // Keep the device cache in step with the loaded account (plan included), so local pages show it correctly.
+  useEffect(() => {
+    if (!cloudEnabled || !user) return;
+    try { localStorage.setItem('omnave_cached_user', JSON.stringify(user)); } catch { /* storage blocked: the cache is display only */ }
+  }, [user, cloudEnabled]);
+
+  const account = useMemo(() => (user ? knownAccount(JSON.stringify(user)) : cloudEnabled ? null : deviceAccount), [user, cloudEnabled, deviceAccount]);
 
   // Log User State on Boot / Update for verification
   useEffect(() => {
@@ -347,8 +412,8 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
  
   // Real-time listener for the materials table to sync across devices/tabs
   useEffect(() => {
-    if (!user) return;
- 
+    if (!user || !cloudEnabled) return;
+
     const supabase = createClient();
     
     const channel = supabase
@@ -372,13 +437,13 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       console.log("[UserContext] Unsubscribing from real-time materials channel");
       supabase.removeChannel(channel);
     };
-  }, [user, refreshUser]);
+  }, [user, cloudEnabled, refreshUser]);
 
   // ── Mutations ────────────────────────────────────────────────────────────────
 
   const updateStatsAfterQuiz = useCallback(
     async (percentage: number, xpGained: number) => {
-      if (!user) return;
+      if (!user || !cloudEnabled) return;
       try {
         void percentage;
         void xpGained;
@@ -387,7 +452,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         console.error('[UserContext] updateStatsAfterQuiz error:', err);
       }
     },
-    [user, loadUserData]
+    [user, cloudEnabled, loadUserData]
   );
 
   const removeLessonFromState = useCallback((id: string) => {
@@ -405,7 +470,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
   const deleteLesson = useCallback(
     async (id: string) => {
-      if (!user) return;
+      if (!user || !cloudEnabled) return;
       setLoading(true);
       try {
         await LessonService.deleteLesson(user.id, id);
@@ -416,7 +481,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
       }
     },
-    [user, removeLessonFromState]
+    [user, cloudEnabled, removeLessonFromState]
   );
 
   // ── Derived gamification state ───────────────────────────────────────────────
@@ -456,18 +521,18 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
   // Sync onboarding state on load / auth change
   useEffect(() => {
-    if (loading) return;
-    
+    if (loading || !cloudEnabled) return;
+
     if (user) {
       setHasCompletedOnboarding(!!user.user_metadata?.onboarding_complete);
     } else {
       setHasCompletedOnboarding(false);
     }
-  }, [user, loading]);
+  }, [user, loading, cloudEnabled]);
 
   const completeOnboarding = useCallback(async () => {
     setHasCompletedOnboarding(true);
-    if (user) {
+    if (user && cloudEnabled) {
       try {
         const supabase = createClient();
         await supabase.auth.updateUser({
@@ -478,122 +543,70 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         console.error('[UserContext] Failed to sync onboarding completion:', err);
       }
     }
-  }, [user, refreshUser]);
+  }, [user, cloudEnabled, refreshUser]);
 
   // ── Notifications persistence ────────────────────────────────────────────────
+  // Only things that actually happened (for example an import finishing). Nothing is written in up front.
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const notificationsLoading = exposedAuthLoading({ mode, loading, settled });
+  const notificationKey = user ? `omnave_notifications_${user.id}` : "omnave_notifications_guest";
 
-  // Helper to generate default initial notifications list
-  const generateDefaultNotifications = useCallback((streakVal: number, lessonsVal: Lesson[]) => {
-    const list: Notification[] = [];
-    if (streakVal > 0) {
-      list.push({
-        id: "streak",
-        type: "streak",
-        title: "Streak Active!",
-        desc: `You are on a ${streakVal}-day study streak. Keep the momentum going!`,
-        time: "Just now",
-        isRead: false,
-      });
-    }
-    if (lessonsVal.length > 0) {
-      const firstTitle = lessonsVal[0].title || "Study document";
-      list.push({
-        id: "lesson",
-        type: "lesson",
-        title: "Material Processed",
-        desc: `"${firstTitle}" has been successfully analyzed by AI.`,
-        time: "10m ago",
-        isRead: false,
-      });
-    } else {
-      list.push({
-        id: "welcome",
-        type: "welcome",
-        title: "Welcome to Omnave",
-        desc: "Upload a PDF or paste a link to generate flashcards and practice quizzes instantly.",
-        time: "1h ago",
-        isRead: false,
-      });
-    }
-    list.push({
-      id: "ai",
-      type: "ai",
-      title: "AI Study Tip",
-      desc: "Practice with quizzes after reviewing flashcards to reinforce retention.",
-      time: "2h ago",
-      isRead: false,
-    });
-    return list;
-  }, []);
-
-  // Sync / load notifications state from localStorage when user, streak, or lessons load
   useEffect(() => {
-    if (loading) return;
-    const storageKey = user ? `omnave_notifications_${user.id}` : "omnave_notifications_guest";
-    const saved = localStorage.getItem(storageKey);
-    if (saved !== null) {
-      try {
-        setNotifications(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to parse notifications", e);
-      }
-    } else {
-      const initialList = generateDefaultNotifications(streak, lessons);
-      localStorage.setItem(storageKey, JSON.stringify(initialList));
-      setNotifications(initialList);
+    // Local mode never runs the cloud auth check, so wait on the same flag the app exposes (false in local mode).
+    if (notificationsLoading) return;
+    try {
+      const saved = localStorage.getItem(notificationKey);
+      const list = cleanNotifications<Notification>(saved ? JSON.parse(saved) : []);
+      setNotifications(list);
+      // Rewrite once so starter items an older build saved, with made-up times, are gone for good.
+      if (saved) localStorage.setItem(notificationKey, JSON.stringify(list));
+    } catch (e) {
+      console.error("Failed to read notifications", e);
+      setNotifications([]);
     }
-  }, [user, loading, streak, lessons, generateDefaultNotifications]);
+  }, [notificationsLoading, notificationKey]);
+
+  const saveNotifications = useCallback((update: (prev: Notification[]) => Notification[]) => {
+    setNotifications((prev) => {
+      const updated = update(prev);
+      if (updated === prev) return prev;
+      try { localStorage.setItem(notificationKey, JSON.stringify(updated)); } catch { /* storage full or blocked: keep in memory */ }
+      return updated;
+    });
+  }, [notificationKey]);
 
   const markNotificationAsRead = useCallback((id: string) => {
-    setNotifications((prev) => {
-      const updated = prev.map((n) => (n.id === id ? { ...n, isRead: true } : n));
-      const storageKey = user ? `omnave_notifications_${user.id}` : "omnave_notifications_guest";
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-      return updated;
-    });
-  }, [user]);
+    saveNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+  }, [saveNotifications]);
+
+  const markAllNotificationsAsRead = useCallback(() => {
+    saveNotifications((prev) => prev.some((n) => !n.isRead) ? prev.map((n) => ({ ...n, isRead: true })) : prev);
+  }, [saveNotifications]);
 
   const clearAllNotifications = useCallback(() => {
-    setNotifications([]);
-    const storageKey = user ? `omnave_notifications_${user.id}` : "omnave_notifications_guest";
-    localStorage.setItem(storageKey, JSON.stringify([]));
-  }, [user]);
+    saveNotifications(() => []);
+  }, [saveNotifications]);
 
   const addNotification = useCallback((newNotif: Omit<Notification, 'isRead'>) => {
-    setNotifications((prev) => {
-      const fullNotif = { ...newNotif, isRead: false };
-      // Check if notification already exists to avoid duplicates
-      if (prev.some((n) => n.id === newNotif.id)) return prev;
-      const updated = [fullNotif, ...prev];
-      const storageKey = user ? `omnave_notifications_${user.id}` : "omnave_notifications_guest";
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-      return updated;
-    });
-  }, [user]);
+    // Avoid duplicates; stamp when it happened so the panel can say "5 minutes ago" truthfully.
+    saveNotifications((prev) => prev.some((n) => n.id === newNotif.id)
+      ? prev
+      : [{ createdAt: new Date().toISOString(), ...newNotif, isRead: false }, ...prev]);
+  }, [saveNotifications]);
 
   const removeNotification = useCallback((id: string) => {
-    setNotifications((prev) => {
-      const updated = prev.filter((n) => n.id !== id);
-      const storageKey = user ? `omnave_notifications_${user.id}` : "omnave_notifications_guest";
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-      return updated;
-    });
-  }, [user]);
+    saveNotifications((prev) => prev.some((n) => n.id === id) ? prev.filter((n) => n.id !== id) : prev);
+  }, [saveNotifications]);
 
   const updateNotification = useCallback((id: string, updates: Partial<Notification>) => {
-    setNotifications((prev) => {
-      const updated = prev.map((n) => (n.id === id ? { ...n, ...updates } : n));
-      const storageKey = user ? `omnave_notifications_${user.id}` : "omnave_notifications_guest";
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-      return updated;
-    });
-  }, [user]);
+    saveNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, ...updates } : n)));
+  }, [saveNotifications]);
 
   // ── Context value ────────────────────────────────────────────────────────────
 
   const value: UserContextType = {
     user,
+    account,
     xp,
     streak,
     docCount,
@@ -602,7 +615,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     bestScore,
     quizScores,
     lessons,
-    loading,
+    loading: exposedAuthLoading({ mode, loading, settled }),
     refreshUser,
     updateStatsAfterQuiz,
     deleteLesson,
@@ -615,6 +628,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     completeOnboarding,
     notifications,
     markNotificationAsRead,
+    markAllNotificationsAsRead,
     clearAllNotifications,
     addNotification,
     removeNotification,

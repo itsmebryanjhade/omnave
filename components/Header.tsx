@@ -3,10 +3,16 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useUserContext, Notification } from "@/context/UserContext";
 import { useUploadContext } from "@/context/UploadContext";
-import { Bell, Settings, X, FileText, Check, Share2, SlidersHorizontal, ArrowLeft, ChevronLeft, Search } from "lucide-react";
+import { Bell, Settings, SlidersHorizontal, ChevronLeft, Search } from "lucide-react";
+import { NotificationPanel } from "@/components/navigation/NotificationPanel";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter, usePathname, useParams, useSearchParams } from "next/navigation";
+import { OmnaveMark } from "@/components/brand/OmnaveLogo";
+import TopBarTools, { HomeTools, LibrarySearch } from "@/components/TopBarTools";
+import { PAGE_CONTAINER } from "@/components/layout/pageContainer";
 import { calculateKitProgress } from "@/hooks/useProgressStats";
+import { deskStorageHref } from "@/features/desk/storage/noteStorage";
+import { resolveDeskStorageMode } from "@/features/desk/storage/mode";
 
 export default function Header() {
   const router = useRouter();
@@ -15,14 +21,15 @@ export default function Header() {
   const searchParams = useSearchParams();
   
   const { 
-    user, 
+    account, 
     notifications, 
     clearAllNotifications, 
     markNotificationAsRead, 
+    markAllNotificationsAsRead,
+    removeNotification,
     loading, 
     lessons, 
     quizScores,
-    streak 
   } = useUserContext();
   
   const { uploadStatus, uploadProgress, cancelUpload } = useUploadContext();
@@ -95,19 +102,20 @@ export default function Header() {
     }
     setGreeting(currentGreeting);
 
-    const fullName = user?.user_metadata?.full_name || user?.user_metadata?.nickname || user?.email?.split('@')[0] || "Learner";
+    const fullName = account?.name || "Learner";
     const nameFirst = fullName.split(' ')[0] || "Learner";
     const capitalizedName = nameFirst.charAt(0).toUpperCase() + nameFirst.slice(1);
     setFirstName(capitalizedName);
 
     const dateOptions: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' };
     setFormattedDate(new Date().toLocaleDateString("en-US", dateOptions).toUpperCase());
-  }, [user]);
+  }, [account]);
 
   // Click outside to close notification popover
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
+      const target = event.target as Element;
+      if (popoverRef.current && !popoverRef.current.contains(target) && !target.closest?.('#notification-bell-btn')) {
         setIsNotificationOpen(false);
       }
     }
@@ -119,16 +127,11 @@ export default function Header() {
     return notifications ? notifications.filter((n) => !n.isRead) : [];
   }, [notifications]);
 
-  const hasUnread = unreadNotifications.length > 0 || uploadStatus === "uploading";
-
-  const getNotificationIcon = (type: string, isRead: boolean) => {
-    const colorClass = isRead ? "text-[#525252]" : "text-[#6949a8]";
-    switch (type) {
-      case "quiz":
-        return <Check size={18} className={colorClass} />;
-      default:
-        return <FileText size={18} className={colorClass} />;
-    }
+  const unreadTotal = unreadNotifications.length;
+  const hasUnread = unreadTotal > 0 || uploadStatus === "uploading";
+  const closeNotifications = () => {
+    setIsNotificationOpen(false);
+    document.getElementById('notification-bell-btn')?.focus();
   };
 
   const handleNotificationClick = (n: Notification) => {
@@ -146,16 +149,6 @@ export default function Header() {
     paramsObj.set('sort', sortType);
     router.replace(`/library?${paramsObj.toString()}`);
     setIsSortMenuOpen(false);
-  };
-
-  const handleShare = async () => {
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          text: `I'm currently on a ${streak || 0}-day study streak on Omnave! 🚀`
-        });
-      }
-    } catch {}
   };
 
   // Find dynamic lesson progress and title on lesson/[id]
@@ -178,8 +171,9 @@ export default function Header() {
     return null;
   }, [pathname, params, lessons, quizScores]);
 
-  // Route styling checks
-  const isFlatWhiteRoute = pathname === '/progress' || pathname === '/profile' || pathname.startsWith('/lesson/');
+  // Pages built on the dashboard kit share one top bar (search on the left, status on the right); their own
+  // PageHeader carries the title, so the bar does not repeat it.
+  const onHomeBar = pathname === '/desk' || pathname === '/desk/library' || pathname === '/progress' || pathname === '/profile' || pathname === '/settings';
 
   // Determine which page content should show in the Left column of Header
   const renderLeftSection = () => {
@@ -189,7 +183,7 @@ export default function Header() {
           <motion.div 
             layoutId="search-icon-layout" 
             transition={sharedTransition} 
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--ux-muted)]"
           >
             <Search size={18} />
           </motion.div>
@@ -198,27 +192,8 @@ export default function Header() {
             placeholder="Search study kits..."
             value={localSearch}
             onChange={(e) => setLocalSearch(e.target.value)}
-            className="w-full bg-white text-black pl-11 pr-4 py-3 rounded-full text-sm outline-none border-none shadow-[0px_4px_10px_rgba(0,0,0,0.05)] font-poppins"
+            className="w-full bg-[var(--ux-surface)] text-black pl-11 pr-4 py-3 rounded-full text-sm outline-none border-none shadow-[0px_4px_10px_rgba(0,0,0,0.05)] font-poppins"
           />
-        </div>
-      );
-    }
-
-    if (pathname === '/settings') {
-      return (
-        <div className="flex items-center gap-3 min-w-0">
-          <motion.button
-            layoutId="back-button-layout"
-            transition={sharedTransition}
-            onClick={() => router.push('/home')}
-            className="bg-white/15 text-white p-2 rounded-full h-10 w-10 flex items-center justify-center cursor-pointer hover:bg-white/25 active:scale-95 transition-all border-none focus-visible:outline-none"
-            aria-label="Return to dashboard"
-          >
-            <ArrowLeft size={20} />
-          </motion.button>
-          <h1 className="text-[18px] leading-[27px] font-poppins font-semibold text-white truncate">
-            Settings
-          </h1>
         </div>
       );
     }
@@ -230,43 +205,52 @@ export default function Header() {
             layoutId="back-button-layout"
             transition={sharedTransition}
             onClick={() => router.push('/library')}
-            className={`p-2 rounded-full h-10 w-10 flex items-center justify-center cursor-pointer active:scale-95 transition-all focus-visible:outline-none ${
-              isFlatWhiteRoute
-                ? 'bg-white border border-gray-200 text-gray-900 hover:bg-gray-50 shadow-sm'
-                : 'bg-white/15 text-white hover:bg-white/25 border-none'
-            }`}
+            className={backBtnClass}
             aria-label="Go back to Library"
           >
             <ChevronLeft size={20} />
           </motion.button>
-          <h1 className={`text-[15px] leading-[22px] font-poppins font-semibold truncate ${
-            isFlatWhiteRoute ? 'text-gray-900' : 'text-white'
-          }`}>
+          <h1 className={`text-[15px] leading-[22px] font-poppins font-semibold truncate text-[var(--ux-ink)]`}>
             {currentLessonData?.title || "Study Material"}
           </h1>
         </div>
       );
     }
 
-    if (pathname === '/progress') {
+    if (onHomeBar) {
       return (
-        <h1 className={`text-[24px] font-poppins font-bold ${isFlatWhiteRoute ? 'text-gray-900' : 'text-white'}`}>
-          Progress
-        </h1>
+        <>
+          <div className="flex items-center gap-2.5 md:hidden">
+            <OmnaveMark size={36} />
+            <span className="text-lg font-semibold text-[var(--ux-ink)]">omnave</span>
+          </div>
+          <LibrarySearch />
+        </>
       );
     }
 
-    if (pathname === '/profile') {
+    if (pathname.startsWith('/desk/')) {
       return (
-        <h1 className={`text-[24px] font-poppins font-bold ${isFlatWhiteRoute ? 'text-gray-900' : 'text-white'}`}>
-          Profile
-        </h1>
+        <div className="flex items-center gap-3 min-w-0">
+          <motion.button
+            layoutId="back-button-layout"
+            transition={sharedTransition}
+            onClick={() => router.push(deskStorageHref('/desk', resolveDeskStorageMode(pathname, searchParams.toString()) ?? 'local'))}
+            className={backBtnClass}
+            aria-label="Back to Study Desk"
+          >
+            <ChevronLeft size={20} />
+          </motion.button>
+          <h1 className={`text-[18px] leading-[27px] font-poppins font-semibold truncate text-[var(--ux-ink)]`}>
+            Study Desk
+          </h1>
+        </div>
       );
     }
 
     if (pathname === '/upload') {
       return (
-        <h1 className="text-[18px] leading-[27px] font-poppins font-semibold text-white">
+        <h1 className="text-[18px] leading-[27px] font-poppins font-semibold text-[var(--ux-ink)]">
           Upload Study Kit
         </h1>
       );
@@ -275,30 +259,43 @@ export default function Header() {
     // Default: Home Page Greeting
     return (
       <div className="flex-1 min-w-0">
-        <h1 className={`text-[18px] leading-[27px] font-poppins font-semibold truncate ${isFlatWhiteRoute ? 'text-gray-900' : 'text-white'}`}>
+        <h1 className={`text-[18px] leading-[27px] font-poppins font-semibold truncate text-[var(--ux-ink)]`}>
           {greeting}, {firstName}
         </h1>
-        <p className={`font-poppins text-[12px] uppercase tracking-wider mt-1 ${isFlatWhiteRoute ? 'text-gray-500' : 'text-white/80'}`}>
+        <p className={`font-poppins text-[12px] uppercase tracking-wider mt-1 text-[var(--ux-muted)]`}>
           {formattedDate}
         </p>
       </div>
     );
   };
 
-  const showBell = pathname === '/home' || pathname === '/progress' || pathname === '/profile' || pathname === '/upload';
-  const showSettings = pathname === '/home' || pathname === '/progress' || pathname === '/profile' || pathname === '/upload';
+  const showBell =
+    pathname === '/home' ||
+    pathname === '/progress' ||
+    pathname === '/profile' ||
+    pathname === '/settings' ||
+    pathname === '/upload' ||
+    pathname === '/desk' ||
+    pathname.startsWith('/desk/');
+  const showSettings =
+    pathname === '/home' ||
+    pathname === '/progress' ||
+    pathname === '/profile' ||
+    pathname === '/upload' ||
+    pathname === '/desk' ||
+    pathname.startsWith('/desk/');
 
   if (!mounted) {
     return (
       <header
-        className="w-full bg-[#6949a8]/80 backdrop-blur-xl relative z-10 flex-none pb-[88px] animate-pulse"
+        className="w-full relative z-10 flex-none pb-[88px] animate-pulse"
         style={{ paddingTop: 'calc(env(safe-area-inset-top) + 48px)' }}
       >
         <div className="max-w-5xl mx-auto px-[25px] flex justify-between items-start gap-4 select-none">
-          <div className="h-6 w-48 bg-white/20 rounded mb-2" />
+          <div className="h-6 w-48 bg-[var(--ux-border)] rounded mb-2" />
           <div className="flex gap-3 mt-1">
-            <div className="w-10 h-10 rounded-full bg-white/20" />
-            <div className="w-10 h-10 rounded-full bg-white/20" />
+            <div className="w-10 h-10 rounded-full bg-[var(--ux-border)]" />
+            <div className="w-10 h-10 rounded-full bg-[var(--ux-border)]" />
           </div>
         </div>
       </header>
@@ -308,24 +305,18 @@ export default function Header() {
   // Adaptive button classes for dark/light headers — locked to exact px dimensions to prevent Flexbox compression
   // No `transition-all` or `active:scale-95` here — CSS transitions fight Framer Motion's
   // layout projection and cause the border-radius / transform snap on shared-layout handoff.
-  const iconBtnClass = `p-2 rounded-full w-[40px] h-[40px] min-w-[40px] min-h-[40px] max-w-[40px] max-h-[40px] flex items-center justify-center cursor-pointer shadow-premium-glass border z-40 shrink-0 block overflow-hidden ${
-    isFlatWhiteRoute 
-      ? 'bg-white text-gray-900 border-gray-100 hover:bg-gray-50' 
-      : 'bg-white text-[#6949a8] border-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70'
-  }`;
+  const ringClass = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ux-brand)]';
+  const backBtnClass = `p-2 rounded-full h-11 w-11 flex items-center justify-center cursor-pointer active:scale-95 transition-all bg-[var(--ux-surface)] border border-[var(--ux-border)] text-[var(--ux-ink)] hover:bg-[var(--ux-canvas)] motion-reduce:transform-none ${ringClass}`;
+  const iconBtnClass = `p-2 rounded-full w-[44px] h-[44px] min-w-[44px] min-h-[44px] max-w-[44px] max-h-[44px] flex items-center justify-center cursor-pointer shadow-premium-glass border z-40 shrink-0 block overflow-hidden bg-[var(--ux-surface)] text-[var(--ux-ink)] border-[var(--ux-border)] hover:bg-[var(--ux-canvas)] ${ringClass}`;
 
   return (
     <header
-      className={`w-full relative z-50 flex-none transition-all duration-300 ${
-        isFlatWhiteRoute
-          ? 'bg-white/75 backdrop-blur-xl pb-4 border-b border-gray-100 shadow-sm'
-          : 'bg-[#6949a8]/80 backdrop-blur-xl pb-6'
-      }`}
+      className="w-full relative z-50 flex-none pb-4"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top) + 28px)',
       }}
     >
-      <div className="max-w-5xl md:max-w-7xl mx-auto px-[25px] md:px-10 flex justify-between items-start gap-4 select-none relative z-30">
+      <div className={`${PAGE_CONTAINER} flex justify-between items-start gap-4 select-none relative z-30`}>
         
         {/* Left Column: Title, search or navigation with dynamic cross-fade */}
         <div className="flex-1 min-w-0">
@@ -342,6 +333,8 @@ export default function Header() {
             </motion.div>
           </AnimatePresence>
         </div>
+
+        {showBell && (onHomeBar ? <HomeTools /> : <TopBarTools />)}
 
         {/* Right Column: Dynamic Action Buttons — layout tweens parent width, locked children prevent icon distortion */}
         <motion.div layout="position" transition={motionMasterTiming} className="flex items-center gap-3 relative shrink-0 mt-1">
@@ -361,15 +354,20 @@ export default function Header() {
                 animate={{ x: 0, opacity: 1 }}
                 exit={{ x: 20, opacity: 0 }}
                 transition={motionMasterTiming}
-                onClick={() => setIsNotificationOpen(!isNotificationOpen)}
+                onClick={() => setIsNotificationOpen((open) => !open)}
                 whileTap={{ scale: 0.90 }}
-                className={iconBtnClass}
+                // The unread badge sits on the edge, so this button must not clip.
+                className={iconBtnClass.replace('block overflow-hidden', 'relative')}
                 style={{ borderRadius: '50%' }}
-                aria-label="View notifications"
+                aria-label={unreadTotal > 0 ? `Notifications, ${unreadTotal} unread` : 'Notifications'}
+                aria-expanded={isNotificationOpen}
+                aria-haspopup="dialog"
               >
-                <Bell size={20} className={isPulsing ? "animate-pulse text-[#6949a8]" : ""} />
+                <Bell size={20} className={isPulsing ? "animate-pulse text-[var(--ux-brand)]" : ""} />
                 {!loading && hasUnread && (
-                  <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-[#00d047] rounded-full border border-white" />
+                  <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[var(--ux-surface)] bg-[var(--ux-brand)] px-1 text-[10px] font-bold leading-none text-[var(--ux-surface)]">
+                    {unreadTotal > 9 ? '9+' : unreadTotal || ''}
+                  </span>
                 )}
               </motion.button>
             )}
@@ -394,24 +392,6 @@ export default function Header() {
               </motion.button>
             )}
 
-            {/* Share Button (Progress Page only - Exiting right) */}
-            {pathname === '/progress' && (
-              <motion.button 
-                key="share-btn"
-                layout="position"
-                initial={{ x: 20, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                exit={{ x: 20, opacity: 0 }}
-                transition={motionMasterTiming}
-                onClick={handleShare}
-                whileTap={{ scale: 0.90 }}
-                className={iconBtnClass}
-                style={{ borderRadius: '50%' }}
-                aria-label="Share stats"
-              >
-                <Share2 size={18} />
-              </motion.button>
-            )}
 
             {/* Filter/Sort Button (Library Page only - Exiting right) */}
             {pathname === '/library' && (
@@ -426,19 +406,19 @@ export default function Header() {
               >
                 <button
                   onClick={() => setIsSortMenuOpen(!isSortMenuOpen)}
-                  className="w-[40px] h-[40px] min-w-[40px] min-h-[40px] max-w-[40px] max-h-[40px] bg-white rounded-full flex items-center justify-center border-none cursor-pointer shadow-[0px_4px_10px_rgba(0,0,0,0.05)] hover:bg-gray-50 shrink-0 block overflow-hidden"
+                  className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] max-w-[44px] max-h-[44px] bg-[var(--ux-surface)] rounded-full flex items-center justify-center border-none cursor-pointer shadow-[0px_4px_10px_rgba(0,0,0,0.05)] hover:bg-[var(--ux-canvas)] shrink-0 block overflow-hidden"
                   style={{ borderRadius: '50%' }}
                   title="Sort Library"
                 >
-                  <SlidersHorizontal size={18} className="text-[#6949a8]" />
+                  <SlidersHorizontal size={18} className="text-[var(--ux-brand)]" />
                 </button>
                 {isSortMenuOpen && (
-                  <div className="absolute top-14 right-0 w-40 bg-white rounded-2xl shadow-[0px_8px_20px_rgba(0,0,0,0.1)] border border-gray-100 overflow-hidden z-50 py-1 flex flex-col font-poppins">
+                  <div className="absolute top-14 right-0 w-40 bg-[var(--ux-surface)] rounded-2xl shadow-[0px_8px_20px_rgba(0,0,0,0.1)] border border-[var(--ux-border)] overflow-hidden z-50 py-1 flex flex-col font-poppins">
                     {(['newest', 'oldest', 'a-z', 'progress'] as const).map((sortType) => (
                       <button
                         key={sortType}
                         onClick={() => handleSortChange(sortType)}
-                        className={`px-4 py-2.5 text-left text-xs font-semibold hover:bg-gray-50 transition-colors border-none cursor-pointer ${activeSort === sortType ? 'text-[#6949a8] bg-[#6949a8]/5' : 'text-gray-600'}`}
+                        className={`px-4 py-2.5 text-left text-xs font-semibold hover:bg-[var(--ux-canvas)] transition-colors border-none cursor-pointer ${activeSort === sortType ? 'text-[var(--ux-brand)] bg-[var(--ux-brand)]/5' : 'text-[var(--ux-muted)]'}`}
                       >
                         {sortType === 'newest' ? 'Newest First' : sortType === 'oldest' ? 'Oldest First' : sortType === 'a-z' ? 'A-Z' : 'Highest Progress'}
                       </button>
@@ -457,11 +437,7 @@ export default function Header() {
                 animate={{ x: 0, opacity: 1 }}
                 exit={{ x: 20, opacity: 0 }}
                 transition={motionMasterTiming}
-                className={`w-[40px] h-[40px] min-w-[40px] min-h-[40px] max-w-[40px] max-h-[40px] rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 z-40 block overflow-hidden ${
-                  isFlatWhiteRoute
-                    ? 'border-2 border-gray-200 bg-white text-gray-900 shadow-sm'
-                    : 'border-2 border-white/20 bg-white/10 text-white'
-                }`}
+                className={`w-[44px] h-[44px] min-w-[44px] min-h-[44px] max-w-[44px] max-h-[44px] rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 z-40 block overflow-hidden border-2 border-[var(--ux-border)] bg-[var(--ux-surface)] text-[var(--ux-ink)]`}
                 style={{ borderRadius: '50%' }}
               >
                 {currentLessonData.progress}%
@@ -479,126 +455,20 @@ export default function Header() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.95 }}
                 transition={{ type: "spring", damping: 20, stiffness: 300 }}
-                className="absolute top-12 right-0 w-[calc(100vw-2rem)] sm:w-80 rounded-[15px] bg-white border-none shadow-[0px_10px_10px_rgba(0,0,0,0.09)] overflow-hidden z-[9999]"
+                className="absolute right-0 top-14 z-[9999]"
               >
-                {/* Popover Header */}
-                <div className="relative flex items-center justify-center px-4 pt-3.5 pb-3 border-b border-[#EBEBEB] bg-black/[0.01]">
-                  <button
-                    onClick={() => setIsNotificationOpen(false)}
-                    className="absolute right-4 p-1 text-[#525252] hover:text-black rounded-lg hover:bg-black/5 transition-colors cursor-pointer border-none bg-transparent"
-                    aria-label="Close notifications"
-                  >
-                    <X size={14} />
-                  </button>
-
-                  <span className="text-xs font-bold text-black font-poppins">Notifications</span>
-
-                  {notifications && notifications.length > 0 && (
-                    <button
-                      onClick={clearAllNotifications}
-                      className="absolute left-4 text-[10px] font-bold text-[#525252] hover:text-black uppercase tracking-widest transition-colors cursor-pointer border-none bg-transparent"
-                    >
-                      Clear All
-                    </button>
-                  )}
-                </div>
-
-                {/* Active Task (AI Uploading Progress in Background) */}
-                {uploadStatus === "uploading" && (
-                  <div className="p-4 bg-[#6949a8]/5 border-b border-[#EBEBEB] flex flex-row items-center gap-4 relative text-left">
-                    <div className="w-12 h-12 flex items-center justify-center bg-white rounded-xl border border-[#EBEBEB] shadow-inner shrink-0">
-                      <motion.div
-                        animate={{ 
-                          scale: [1, 1.05, 0.96, 1.03, 1],
-                          filter: [
-                            "drop-shadow(0 0 4px rgba(105,73,168,0.4))",
-                            "drop-shadow(0 0 8px rgba(105,73,168,0.7))",
-                            "drop-shadow(0 0 4px rgba(105,73,168,0.4))"
-                          ]
-                        }}
-                        transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                        className="w-full h-full flex items-center justify-center px-1"
-                      >
-                        <svg viewBox="0 0 200 60" width="34" className="overflow-visible select-none">
-                          <text 
-                            x="50%" 
-                            y="50%" 
-                            dominantBaseline="middle" 
-                            textAnchor="middle" 
-                            fill="transparent" 
-                            stroke="#6949a8" 
-                            strokeWidth="4"
-                            className="animate-svg-trace font-brand tracking-widest text-4xl lowercase"
-                          >
-                            omnave
-                          </text>
-                        </svg>
-                      </motion.div>
-                    </div>
-
-                    <div className="flex-1 flex flex-col min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold tracking-widest text-[#6949a8] uppercase">Active Task</span>
-                        <button
-                          onClick={() => {
-                            if (window.confirm('Cancel the active PDF processing job? Reserved quota will be refunded.')) {
-                              void cancelUpload();
-                            }
-                          }}
-                          className="text-[#525252] hover:text-red-500 text-[10px] font-extrabold uppercase tracking-widest transition-colors cursor-pointer select-none border-none bg-transparent"
-                        >
-                          [x] Cancel
-                        </button>
-                      </div>
-                      
-                      <p className="text-xs font-semibold text-black truncate pr-4 mt-0.5">AI is analyzing your material...</p>
-                      
-                      <div className="flex items-center gap-3 mt-1.5">
-                        <div className="flex-1 bg-[#EBEBEB] h-1.5 rounded-full overflow-hidden border border-[#EBEBEB]">
-                          <div 
-                            className="bg-gradient-to-r from-[#6949a8] to-[#86d1ff] h-full rounded-full transition-all duration-300 ease-out" 
-                            style={{ width: `${uploadProgress}%` }}
-                          />
-                        </div>
-                        <span className="text-[10px] font-bold text-black shrink-0">{uploadProgress}%</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Popover List */}
-                <div className="divide-y divide-[#EBEBEB] max-h-[300px] overflow-y-auto">
-                  {(!notifications || notifications.length === 0) && uploadStatus !== "uploading" ? (
-                    <div className="p-8 text-center text-xs text-[#525252] select-none">
-                      You&apos;re all caught up!
-                    </div>
-                  ) : (
-                    notifications && notifications.map((n) => {
-                      const isProcessed = n.id.startsWith("processed-");
-                      return (
-                        <div 
-                          key={n.id} 
-                          onClick={() => handleNotificationClick(n)}
-                          className={`p-4 flex gap-3.5 hover:bg-black/[0.01] transition-colors text-left cursor-pointer ${!n.isRead ? "bg-[#6949a8]/[0.02]" : ""}`}
-                        >
-                          <div className="mt-0.5 shrink-0 select-none">
-                            {getNotificationIcon(n.type, n.isRead)}
-                          </div>
-                          <div className="flex flex-col gap-0.5 min-w-0">
-                            <span className="text-xs font-bold text-black truncate">{n.title}</span>
-                            <p className="text-[11px] text-[#525252] leading-normal">{n.desc}</p>
-                            {isProcessed && (
-                              <span className="text-[10px] text-[#6949a8] font-semibold mt-1 flex items-center gap-1 group-hover:underline">
-                                View Lesson ➔
-                              </span>
-                            )}
-                            <span className="text-[9px] text-[#525252]/60 font-medium mt-1">{n.time}</span>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
+                <NotificationPanel
+                  notifications={notifications ?? []}
+                  upload={uploadStatus === 'uploading' ? {
+                    progress: uploadProgress,
+                    onCancel: () => { if (window.confirm('Cancel the active PDF processing job? Reserved quota will be refunded.')) void cancelUpload(); },
+                  } : null}
+                  onOpen={handleNotificationClick}
+                  onDismiss={removeNotification}
+                  onMarkAllRead={markAllNotificationsAsRead}
+                  onClearAll={clearAllNotifications}
+                  onClose={closeNotifications}
+                />
               </motion.div>
             )}
           </AnimatePresence>

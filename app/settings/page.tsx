@@ -1,19 +1,32 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
-import { ChevronRight, Globe, HardDrive, HelpCircle, ShieldCheck, LogOut, Trash2, UserRound, LoaderCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight,Globe, HardDrive, HelpCircle, ShieldCheck, LogOut, Trash2, UserRound, LoaderCircle, FileText } from 'lucide-react';
 import { useToast } from '@/components/ToastProvider';
 import { useUserContext } from '@/context/UserContext';
 import { clearOfflineStudyData } from '@/lib/offlineStorage';
 import { Skeleton } from '@/components/Skeleton';
+import { Chip, FOCUS_RING, IconWell, PageHeader, TableCard, TableRow } from '@/components/ds/dashboard';
 
 type BusyAction = 'signout' | 'clear-cache' | 'delete-account' | null;
+
+const COLUMNS = 'minmax(0,1fr)_auto';
+
+function RowText({ title, detail, danger = false }: { title: string; detail?: string; danger?: boolean }) {
+  return (
+    <span className="min-w-0">
+      <span className={`block text-sm font-semibold ${danger ? 'text-red-600' : 'text-[var(--ux-ink)]'}`}>{title}</span>
+      {detail && <span className="block truncate text-xs text-[var(--ux-muted)]">{detail}</span>}
+    </span>
+  );
+}
 
 export default function SettingsPage() {
   const { toast } = useToast();
   const { loading, user } = useUserContext();
+  const router = useRouter();
   const [busy, setBusy] = useState<BusyAction>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
@@ -68,67 +81,102 @@ export default function SettingsPage() {
   };
 
   if (loading) {
-    return <div className="w-full max-w-xl mx-auto flex flex-col gap-5 pt-4" aria-hidden="true">
-      {[1, 2, 3].map((section) => <div key={section} className="space-y-2"><Skeleton className="h-3 w-28 ml-2" /><Skeleton className="h-36 w-full rounded-[20px]" /></div>)}
-    </div>;
+    return (
+      <div className="grid w-full gap-4 pt-4 lg:grid-cols-2" aria-hidden="true">
+        {[1, 2, 3, 4].map((section) => <Skeleton key={section} className="h-40 w-full rounded-3xl" />)}
+      </div>
+    );
   }
 
-  const rowClass = 'min-h-[72px] w-full flex items-center justify-between gap-4 p-4 bg-white border-b border-gray-100 last:border-none text-left';
-  const iconClass = 'w-10 h-10 rounded-xl bg-[#6949a8]/10 text-[#6949a8] flex items-center justify-center shrink-0';
+  const spinner = <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />;
+  const chevron = <ChevronRight className="h-4 w-4 text-[var(--ux-muted)]" aria-hidden="true" />;
 
   return (
-    <div className="w-full flex-1 flex flex-col pt-2 max-w-xl mx-auto px-2 sm:px-4 pb-12 text-gray-900">
-      <section aria-labelledby="account-settings-heading">
-        <h2 id="account-settings-heading" className="text-[11px] font-bold tracking-[0.15em] text-gray-500 uppercase font-poppins ml-2 mb-2 mt-6">Account</h2>
-        <div className="bg-white rounded-[20px] shadow-sm border border-gray-100 overflow-hidden">
-          <div className={rowClass}>
-            <div className="flex items-center min-w-0"><span className={iconClass}><UserRound size={20} /></span><span className="ml-4 min-w-0"><span className="block text-[14px] font-semibold text-gray-900">Signed in account</span><span className="block text-[12px] text-gray-500 truncate">{user?.email || 'Omnave learner'}</span></span></div>
-          </div>
-          <div className={rowClass}>
-            <div className="flex items-center"><span className={iconClass}><Globe size={20} /></span><span className="ml-4"><span className="block text-[14px] font-semibold text-gray-900">Language</span><span className="block text-[12px] text-gray-500">English (US)</span></span></div>
-            <span className="text-[11px] font-semibold text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full">Current</span>
-          </div>
-        </div>
-      </section>
+    <div className="w-full space-y-6 text-[var(--ux-ink)]">
+      <div className="flex items-end gap-3">
+        <button
+          type="button"
+          aria-label="Go back"
+          onClick={() => (window.history.length > 1 ? router.back() : router.push('/profile'))}
+          className={`mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--ux-border)] bg-[var(--ux-surface)] hover:bg-[var(--ux-canvas)] ${FOCUS_RING}`}
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <PageHeader eyebrow="Your account" title="Settings" />
+      </div>
 
-      <section aria-labelledby="device-settings-heading">
-        <h2 id="device-settings-heading" className="text-[11px] font-bold tracking-[0.15em] text-gray-500 uppercase font-poppins ml-2 mb-2 mt-6">This device</h2>
-        <div className="bg-white rounded-[20px] shadow-sm border border-gray-100 overflow-hidden">
-          <button onClick={clearDownloads} disabled={Boolean(busy)} className={`${rowClass} hover:bg-gray-50 cursor-pointer disabled:opacity-60 border-x-0 border-t-0`}>
-            <div className="flex items-center"><span className={iconClass}>{busy === 'clear-cache' ? <LoaderCircle size={20} className="animate-spin" /> : <HardDrive size={20} />}</span><span className="ml-4"><span className="block text-[14px] font-semibold text-gray-900">Clear offline study kits</span><span className="block text-[12px] text-gray-500">Removes downloaded content from this device only</span></span></div>
-            <ChevronRight size={18} className="text-gray-400" />
-          </button>
-        </div>
-      </section>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <TableCard label="Account" title="Account" columns={COLUMNS}>
+          <TableRow>
+            <span className="flex min-w-0 items-center gap-3">
+              <IconWell tone="notes" size="md"><UserRound className="h-4 w-4" aria-hidden="true" /></IconWell>
+              <RowText title="Signed in account" detail={user?.email || 'Omnave learner'} />
+            </span>
+          </TableRow>
+          <TableRow>
+            <span className="flex items-center gap-3">
+              <IconWell tone="notes" size="md"><Globe className="h-4 w-4" aria-hidden="true" /></IconWell>
+              <RowText title="Language" detail="English (US)" />
+            </span>
+            <Chip tone="notes">Current</Chip>
+          </TableRow>
+        </TableCard>
 
-      <section aria-labelledby="support-settings-heading">
-        <h2 id="support-settings-heading" className="text-[11px] font-bold tracking-[0.15em] text-gray-500 uppercase font-poppins ml-2 mb-2 mt-6">Support and legal</h2>
-        <div className="bg-white rounded-[20px] shadow-sm border border-gray-100 overflow-hidden">
-          <Link href="/support" className={`${rowClass} hover:bg-gray-50`}><span className="flex items-center"><span className={iconClass}><HelpCircle size={20} /></span><span className="ml-4 text-[14px] font-semibold text-gray-900">Help and support</span></span><ChevronRight size={18} className="text-gray-400" /></Link>
-          <Link href="/privacy" className={`${rowClass} hover:bg-gray-50`}><span className="flex items-center"><span className={iconClass}><ShieldCheck size={20} /></span><span className="ml-4 text-[14px] font-semibold text-gray-900">Privacy policy</span></span><ChevronRight size={18} className="text-gray-400" /></Link>
-          <Link href="/terms" className={`${rowClass} hover:bg-gray-50`}><span className="flex items-center"><span className={iconClass}><ShieldCheck size={20} /></span><span className="ml-4 text-[14px] font-semibold text-gray-900">Terms of use</span></span><ChevronRight size={18} className="text-gray-400" /></Link>
-        </div>
-      </section>
+        <TableCard label="This device" title="This device" columns={COLUMNS}>
+          <TableRow onClick={() => void clearDownloads()} disabled={Boolean(busy)}>
+            <span className="flex items-center gap-3">
+              <IconWell tone="import" size="md">{busy === 'clear-cache' ? spinner : <HardDrive className="h-4 w-4" aria-hidden="true" />}</IconWell>
+              <RowText title="Clear offline study kits" detail="Downloaded cloud study kits only. Notes and cards stay." />
+            </span>
+            {chevron}
+          </TableRow>
+        </TableCard>
 
-      <section aria-labelledby="session-settings-heading">
-        <h2 id="session-settings-heading" className="text-[11px] font-bold tracking-[0.15em] text-gray-500 uppercase font-poppins ml-2 mb-2 mt-6">Session and data</h2>
-        <div className="bg-white rounded-[20px] shadow-sm border border-gray-100 overflow-hidden">
-          <button onClick={signOut} disabled={Boolean(busy)} className={`${rowClass} hover:bg-gray-50 cursor-pointer disabled:opacity-60 border-x-0 border-t-0`}><span className="flex items-center"><span className={iconClass}>{busy === 'signout' ? <LoaderCircle size={20} className="animate-spin" /> : <LogOut size={20} />}</span><span className="ml-4 text-[14px] font-semibold text-gray-900">Sign out</span></span><ChevronRight size={18} className="text-gray-400" /></button>
-          <button onClick={() => setDeleteOpen(true)} disabled={Boolean(busy)} className={`${rowClass} hover:bg-red-50 cursor-pointer disabled:opacity-60 border-x-0 border-t-0`}><span className="flex items-center"><span className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><Trash2 size={20} /></span><span className="ml-4"><span className="block text-[14px] font-semibold text-red-600">Delete account</span><span className="block text-[12px] text-gray-500">Permanently removes your account and study data</span></span></span><ChevronRight size={18} className="text-red-400" /></button>
-        </div>
-      </section>
+        <TableCard label="Support and legal" title="Support and legal" columns={COLUMNS}>
+          {[
+            { href: '/support', title: 'Help and support', icon: HelpCircle },
+            { href: '/privacy', title: 'Privacy policy', icon: ShieldCheck },
+            { href: '/terms', title: 'Terms of use', icon: FileText },
+          ].map(({ href, title, icon: Icon }) => (
+            <TableRow key={href} href={href}>
+              <span className="flex items-center gap-3">
+                <IconWell tone="summary" size="md"><Icon className="h-4 w-4" aria-hidden="true" /></IconWell>
+                <RowText title={title} />
+              </span>
+              {chevron}
+            </TableRow>
+          ))}
+        </TableCard>
+
+        <TableCard label="Session and data" title="Session and data" columns={COLUMNS}>
+          <TableRow onClick={() => void signOut()} disabled={Boolean(busy)}>
+            <span className="flex items-center gap-3">
+              <IconWell tone="notes" size="md">{busy === 'signout' ? spinner : <LogOut className="h-4 w-4" aria-hidden="true" />}</IconWell>
+              <RowText title="Sign out" detail="Your notes on this device stay here" />
+            </span>
+            {chevron}
+          </TableRow>
+          <TableRow onClick={() => setDeleteOpen(true)} disabled={Boolean(busy)} tone="danger">
+            <span className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><Trash2 className="h-4 w-4" aria-hidden="true" /></span>
+              <RowText title="Delete account" detail="Permanently removes your account and study data" danger />
+            </span>
+            <ChevronRight className="h-4 w-4 text-red-400" aria-hidden="true" />
+          </TableRow>
+        </TableCard>
+      </div>
 
       {deleteOpen && (
-        <div className="fixed inset-0 z-[200] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDeleteOpen(false); }}>
-          <div role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-md rounded-[24px] bg-white p-6 shadow-2xl">
-            <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 flex items-center justify-center mb-4"><Trash2 size={22} /></div>
-            <h2 id="delete-account-title" className="text-xl font-bold text-gray-900">Delete your Omnave account?</h2>
-            <p className="text-sm leading-6 text-gray-600 mt-2">This permanently removes your profile, study kits, generated content, quiz history, usage records, and stored files. This action cannot be undone.</p>
-            <label className="block mt-5 text-xs font-semibold text-gray-700" htmlFor="delete-confirmation">Type DELETE to confirm</label>
-            <input id="delete-confirmation" value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} disabled={busy === 'delete-account'} autoComplete="off" className="mt-2 w-full min-h-11 rounded-xl border border-gray-300 px-3 text-sm outline-none focus:border-[#6949a8]" />
-            <div className="mt-6 flex gap-3 justify-end">
-              <button onClick={() => { setDeleteOpen(false); setDeleteConfirmation(''); }} disabled={Boolean(busy)} className="min-h-11 px-5 rounded-full bg-gray-100 text-gray-800 text-sm font-semibold border-none cursor-pointer disabled:opacity-50">Cancel</button>
-              <button onClick={deleteAccount} disabled={deleteConfirmation !== 'DELETE' || Boolean(busy)} className="min-h-11 px-5 rounded-full bg-red-600 text-white text-sm font-semibold border-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">{busy === 'delete-account' && <LoaderCircle size={16} className="animate-spin" />}Delete permanently</button>
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDeleteOpen(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-md rounded-3xl border border-[var(--ux-border)] bg-[var(--ux-surface)] p-6">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600"><Trash2 className="h-5 w-5" aria-hidden="true" /></div>
+            <h2 id="delete-account-title" className="m-0 text-xl font-semibold">Delete your Omnave account?</h2>
+            <p className="mt-2 text-sm leading-6 text-[var(--ux-muted)]">This permanently removes your profile, study kits, generated content, quiz history, usage records, and stored files. This action cannot be undone.</p>
+            <label className="mt-5 block text-xs font-semibold" htmlFor="delete-confirmation">Type DELETE to confirm</label>
+            <input id="delete-confirmation" value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} disabled={busy === 'delete-account'} autoComplete="off" className={`mt-2 min-h-11 w-full rounded-[14px] border border-[var(--ux-border)] px-3 text-sm ${FOCUS_RING}`} />
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => { setDeleteOpen(false); setDeleteConfirmation(''); }} disabled={Boolean(busy)} className={`min-h-11 rounded-full bg-[var(--ux-canvas)] px-5 text-sm font-semibold disabled:opacity-50 ${FOCUS_RING}`}>Cancel</button>
+              <button type="button" onClick={() => void deleteAccount()} disabled={deleteConfirmation !== 'DELETE' || Boolean(busy)} className={`flex min-h-11 items-center gap-2 rounded-full bg-red-600 px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}>{busy === 'delete-account' && spinner}Delete permanently</button>
             </div>
           </div>
         </div>

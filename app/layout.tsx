@@ -18,14 +18,15 @@ import { ToastProvider } from "@/components/ToastProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { NavigationProvider } from "@/context/NavigationContext";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
-import SplashScreen from "@/components/SplashScreen";
+import { BootSplash } from "@/components/BootSplash";
 
 export const metadata: Metadata = {
   title: "Omnave",
-  description: "AI-Powered Study Platform",
+  description: "Your study workspace: notes, flashcards and practice quizzes, saved on your device.",
+  // The tab gets the transparent, enlarged favicon; the phone app icon (dark tile) is only for home screens.
   icons: {
-    icon: '/icon.png',
-    apple: '/icon.png',
+    icon: [{ url: '/favicon.ico', sizes: 'any' }, { url: '/favicon.svg', type: 'image/svg+xml' }],
+    apple: '/apple-touch-icon.png',
   },
   appleWebApp: {
     capable: true,
@@ -58,8 +59,8 @@ export default function RootLayout({
     // React hydrates, which would cause a mismatch. This tells React to accept
     // the DOM as-is for this element (per Next.js preventing-flash docs).
     <html lang="en" suppressHydrationWarning className={`${poppins.variable} bg-white`}>
-      <body className={`${poppins.className} bg-white text-omnave-primary-text antialiased min-h-screen relative overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}>
-        <SplashScreen />
+      <body className={`${poppins.className} bg-white text-omnave-primary-text antialiased min-h-screen relative [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}>
+        <BootSplash />
         <ThemeProvider>
           <PWAProvider>
             <ToastProvider>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Workspace generation verification</title>
+<h1>Workspace generation verification</h1><p>Synthetic local study data only. No AI provider or account requests.</p>
+<button id="run">Run local generation checks</button><p id="status" role="status">Ready</p><ol id="results"></ol>
+<script type="importmap">{}</script>
+<script type="module">
+import {getOrCreateLocalLibraryId,openLocalNotes} from '/features/desk/storage/localNotes.ts';
+import {planStudyGeneration} from '#study-generation';
+import {transaction} from '#local-db';
+import {STORE_SPECS} from '#study-model';
+const status=document.querySelector('#status');
+const assert=(value,message)=>{if(!value)throw new Error(message);};
+const check=async(name,fn)=>{const li=document.createElement('li');try{await fn();li.textContent='PASS: '+name;}catch(error){li.textContent='FAIL: '+name+': '+error.message;throw error;}finally{document.querySelector('#results').append(li);}};
+document.querySelector('#run').onclick=async()=>{
+ document.querySelector('#run').disabled=true;status.textContent='Running';
+ try{
+  const seedLibrary='33333333-3333-4333-8333-333333333333';
+  const seedId='44444444-4444-4444-8444-444444444444';
+  let seeded=false;
+  if(!(await indexedDB.databases()).some(db=>db.name==='omnave-local-library')){
+   await new Promise((resolve,reject)=>{
+    const request=indexedDB.open('omnave-local-library',3);
+    request.onupgradeneeded=()=>{for(const spec of STORE_SPECS.filter(s=>s.since<=3)){const store=spec.keyPath?request.result.createObjectStore(spec.name,{keyPath:spec.keyPath}):request.result.createObjectStore(spec.name);for(const index of spec.indexes)store.createIndex(index.name,index.keyPath,index.unique?{unique:true}:undefined);}};
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{const db=request.result;const tx=db.transaction(['workspaces','metadata'],'readwrite');tx.objectStore('metadata').add(seedLibrary,'activeLibraryId');const now=new Date().toISOString();tx.objectStore('workspaces').add({libraryId:seedLibrary,id:seedId,title:'Preserved v3 note',sourceType:'note',lastOpenedTab:'note',updatedAt:now,note:{id:crypto.randomUUID(),workspaceId:seedId,title:'Preserved v3 note',markdown:'Original v3 text must remain intact.',version:7,updatedAt:now}});tx.oncomplete=()=>{db.close();seeded=true;resolve();};tx.onabort=()=>reject(tx.error);};
+   });
+  }
+  const libraryId=await getOrCreateLocalLibraryId();
+  const notes=await openLocalNotes(libraryId);
+  if(seeded)await check('upgrading v3 to v4 preserves the existing note and revision',async()=>{const old=await openLocalNotes(seedLibrary);const note=(await old.getWorkspace(seedId)).note;assert(note.version===7&&note.markdown==='Original v3 text must remain intact.','v3 note was changed');});
+  const text='The cell membrane controls movement into and out of the cell. Mitochondria release usable energy. Cells are the basic units of life.';
+  const workspace=await notes.createNoteWorkspace({title:'Generation verification source',markdown:text});
+  const source={workspaceId:workspace.id,noteId:workspace.note.id,version:workspace.note.version,title:workspace.title,text,method:'ai'};
+  const now=new Date().toISOString();
+  const summary={id:crypto.randomUUID(),plan:planStudyGeneration({kind:'summary',source,style:'concise'}),reply:{title:'Cell summary',markdown:'The cell membrane controls movement. Mitochondria release usable energy.',evidence:['The cell membrane controls movement into and out of the cell.']},createdAt:now,updatedAt:now,version:1};
+  await check('a received summary survives a fresh storage adapter',async()=>{await notes.generation.receive(summary);const reopened=await openLocalNotes(libraryId);assert((await reopened.generation.list(workspace.id)).some(d=>d.id===summary.id),'draft did not persist');});
+  await check('draft edits are version-checked and stale edits preserve the saved content',async()=>{
+   const saved=await notes.generation.saveEdits(summary.id,{...summary.reply,markdown:'My edited summary.'},1);
+   assert(saved.version===2,'version did not increment');
+   let conflict=false;try{await notes.generation.saveEdits(summary.id,summary.reply,1);}catch(e){conflict=e.code==='SOURCE_VERSION_CONFLICT';}
+   assert(conflict,'stale edit was accepted');
+  });
+  let accepted;
+  await check('accepting creates a source-linked summary copy, without replacing the original',async()=>{
+   accepted=await notes.generation.accept(summary.id,2);
+   assert(accepted!==workspace.id,'original was replaced');
+   assert((await notes.getWorkspace(workspace.id)).note.markdown===text,'original text changed');
+   const saved=await notes.summaries.getForWorkspace(accepted);
+   assert(saved.markdown==='My edited summary.','edited summary lost');assert(saved.source.version===source.version,'source version lost');
+   assert((await notes.generation.list(workspace.id)).length===0,'accepted draft still listed');
+  });
+  await check('repeating acceptance creates no second workspace',async()=>{assert(await notes.generation.accept(summary.id,2)===accepted,'retry changed identity');});
+  await check('accepted summaries appear under their source note',async()=>{assert((await notes.generation.related(workspace.id,workspace.note.id)).some(a=>a.workspaceId===accepted&&a.kind==='summary'),'linked summary missing');});
+  await check('portable export/import preserves the exact source snapshot',async()=>{
+   const exported=await notes.portable.exportWorkspaces([accepted],{includeHistory:false});
+   const {parsePackage}=await import('#parse-package');const parsed=await parsePackage(exported.blob);
+   assert(parsed.workspaces[0].summaries[0].source.text===text,'portable source text lost');
+  });
+  const quiz={id:crypto.randomUUID(),plan:planStudyGeneration({kind:'quiz',source,count:5,types:['short-answer'],difficulty:'easy'}),reply:{title:'Cell quiz',questions:Array.from({length:5},(_,i)=>({type:'short-answer',prompt:'What does the membrane control? '+i,options:[],correctAnswer:'Movement into and out of the cell.',explanation:'The source states this function.',difficulty:'easy',evidence:'The cell membrane controls movement into and out of the cell.'}))},createdAt:now,updatedAt:now,version:1};
+  await check('a received quiz is editable, accepted locally and reloadable with valid answers',async()=>{
+   await notes.generation.receive(quiz);const id=await notes.generation.accept(quiz.id,1);
+   const reopened=await openLocalNotes(libraryId);const saved=await reopened.quizzes.getQuizForWorkspace(id);
+   assert(saved.questions.length===5&&saved.questions[0].correctAnswer.includes('Movement'),'quiz answers lost');assert(saved.source.noteId===source.noteId,'quiz source link lost');
+  });
+  await check('flashcard source snapshots persist and are linked from their note',async()=>{
+   const {set}=await notes.flashcards.createSet('Cell cards',[{id:crypto.randomUUID(),front:'What is a cell?',back:'The basic unit of life.'}],source);
+   assert((await notes.flashcards.getSet(set.id)).source.text===text,'card source lost');
+   assert((await notes.generation.related(workspace.id,source.noteId)).some(a=>a.kind==='flashcards'),'linked cards missing');
+  });
+  await notes.generation.receive({...summary,id:crypto.randomUUID(),reply:{...summary.reply,title:'Summary draft for UI verification'}});
+  await notes.generation.receive({...quiz,id:crypto.randomUUID(),reply:{...quiz.reply,title:'Quiz draft for UI verification'}});
+  const link=document.createElement('a');link.textContent='Open synthetic source in Desk';link.href=`/desk/${workspace.id}`;document.body.append(link);
+  status.textContent='All local checks passed';status.dataset.result='pass';
+ }catch(error){status.textContent='Failed: '+error.message;status.dataset.result='fail';}
+};
+</script></html>

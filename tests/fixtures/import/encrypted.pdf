@@ -1,0 +1,59 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 388 >>
+stream
+BT /F2 22 Tf 72 740 Td (Cell Biology) Tj ET
+BT /F1 12 Tf 72 708 Td (The mitochondria produce most of the cell energy.) Tj ET
+BT /F1 12 Tf 72 686 Td (They have their own DNA.) Tj ET
+BT /F2 16 Tf 72 664 Td (Organelles) Tj ET
+BT /F1 12 Tf 72 638 Td (- Mitochondria make ATP) Tj ET
+BT /F1 12 Tf 72 616 Td (- Nucleus stores DNA) Tj ET
+BT /F1 12 Tf 72 594 Td (- Ribosomes build proteins) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>  >> >>
+endobj
+7 0 obj
+<< /Length 160 >>
+stream
+BT /F2 16 Tf 72 740 Td (Summary) Tj ET
+BT /F1 12 Tf 72 714 Td (Cells are the basic unit of life.) Tj ET
+BT /F1 12 Tf 72 692 Td (Structure fits function.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>  >> >>
+endobj
+9 0 obj
+<< /Filter /Standard /V 1 /R 2 /O <0000000000000000000000000000000000000000000000000000000000000000> /U <1111111111111111111111111111111111111111111111111111111111111111> /P -4 >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000704 00000 n 
+0000000841 00000 n 
+0000001051 00000 n 
+0000001188 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R /Encrypt 9 0 R /ID [<00112233445566778899aabbccddeeff> <00112233445566778899aabbccddeeff>] >>
+startxref
+1383
+%%EOF
