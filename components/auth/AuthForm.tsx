@@ -44,7 +44,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [otpToken, setOtpToken] = useState('');
+  // One slot per digit, so typing into any box never shifts the others.
+  const emptyOtp = () => Array<string>(EMAIL_OTP_LENGTH).fill('');
+  const [otp, setOtp] = useState<string[]>(emptyOtp);
+  const otpToken = otp.join('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,25 +75,31 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   // The first code box gets focus when the verify step opens.
   useEffect(() => { if (authStep === 'verify') otpRefs.current[0]?.focus(); }, [authStep]);
 
+  // Fills boxes from `index` onward; a whole code (typed, pasted or autofilled into one box) spreads across them.
+  const fillOtp = (index: number, raw: string) => {
+    const digits = normalizeEmailOtp(raw).slice(0, EMAIL_OTP_LENGTH - index).split('');
+    setOtp((current) => current.map((digit, i) => (i >= index && i < index + digits.length ? digits[i - index] : digit)));
+    otpRefs.current[Math.min(index + digits.length, EMAIL_OTP_LENGTH - 1)]?.focus();
+  };
+
   const handleOtpChange = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
-    const digits = otpToken.split('');
-    digits[index] = value.slice(-1);
-    setOtpToken(digits.join(''));
-    if (value && index < EMAIL_OTP_LENGTH - 1) otpRefs.current[index + 1]?.focus();
+    if (value === '') { setOtp((current) => current.map((digit, i) => (i === index ? '' : digit))); return; }
+    // A box that already holds a digit receives two characters; keep the newly typed one.
+    fillOtp(index, value.length === 2 && otp[index] ? value.replace(otp[index], '') || value : value);
   };
 
   const handleOtpKeyDown = (index: number, event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Backspace' && !otpToken[index] && index > 0) otpRefs.current[index - 1]?.focus();
+    if (event.key === 'Backspace' && !otp[index] && index > 0) {
+      event.preventDefault();
+      setOtp((current) => current.map((digit, i) => (i === index - 1 ? '' : digit)));
+      otpRefs.current[index - 1]?.focus();
+    } else if (event.key === 'ArrowLeft' && index > 0) otpRefs.current[index - 1]?.focus();
+    else if (event.key === 'ArrowRight' && index < EMAIL_OTP_LENGTH - 1) otpRefs.current[index + 1]?.focus();
   };
 
-  const handleOtpPaste = (event: React.ClipboardEvent) => {
+  const handleOtpPaste = (index: number, event: React.ClipboardEvent) => {
     event.preventDefault();
-    const pasted = normalizeEmailOtp(event.clipboardData.getData('text'));
-    if (pasted) {
-      setOtpToken(pasted);
-      otpRefs.current[Math.min(pasted.length, EMAIL_OTP_LENGTH - 1)]?.focus();
-    }
+    fillOtp(index, event.clipboardData.getData('text'));
   };
 
   const finish = (user: Parameters<typeof nextPath>[0]) => {
@@ -198,7 +207,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         <button
           type="button"
           disabled={isResending}
-          onClick={async () => { if (await handleResendCode()) { setUnverified(false); setError(null); setOtpToken(''); setAuthStep('verify'); } }}
+          onClick={async () => { if (await handleResendCode()) { setUnverified(false); setError(null); setOtp(emptyOtp()); setAuthStep('verify'); } }}
           className={`mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--ux-surface)] px-4 font-semibold text-[var(--ux-ink)] disabled:opacity-50 ${FOCUS}`}
         >
           <Mail className="h-4 w-4" aria-hidden="true" /> {isResending ? 'Sending…' : 'Send me a code'}
@@ -208,45 +217,55 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   );
 
   if (authStep === 'verify') {
+    const split = EMAIL_OTP_LENGTH % 2 === 0 ? EMAIL_OTP_LENGTH / 2 : -1; // a dash between the two halves, like 123–456
     return (
       <div>
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ux-notes-bg)] text-[var(--ux-notes-ink)]"><Mail className="h-6 w-6" aria-hidden="true" /></span>
         <h1 className="m-0 mt-5 text-3xl font-semibold tracking-tight text-[var(--ux-ink)]">Check your email</h1>
-        <p className="m-0 mt-2 leading-7 text-[var(--ux-muted)]">We sent an {EMAIL_OTP_LENGTH}-digit code to <strong className="text-[var(--ux-ink)]">{email}</strong>. Enter it below to finish creating your account.</p>
-        <form onSubmit={handleAuthSubmit} className="mt-8 space-y-5" noValidate>
+        <p className="m-0 mt-2 leading-7 text-[var(--ux-muted)]">
+          We sent a {EMAIL_OTP_LENGTH}-digit code to <strong className="text-[var(--ux-ink)] [overflow-wrap:anywhere]">{email}</strong>. Enter it below to finish creating your account.
+        </p>
+        <form onSubmit={handleAuthSubmit} className="mt-8 flex flex-col gap-6" noValidate>
           <fieldset className="m-0 border-0 p-0">
-            <legend className="mb-2 text-sm font-semibold text-[var(--ux-ink)]">Verification code</legend>
-            <div className="grid grid-cols-8 gap-1.5 sm:gap-2">
+            <legend className="mb-3 text-sm font-semibold text-[var(--ux-ink)]">Verification code</legend>
+            <div className="flex items-center justify-between gap-1.5 sm:gap-2.5">
               {Array.from({ length: EMAIL_OTP_LENGTH }, (_, index) => (
-                <input
-                  key={index}
-                  ref={(el) => { otpRefs.current[index] = el; }}
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                  aria-label={`Digit ${index + 1} of ${EMAIL_OTP_LENGTH}`}
-                  maxLength={1}
-                  value={otpToken[index] || ''}
-                  onChange={(e) => handleOtpChange(index, e.target.value)}
-                  onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                  onPaste={handleOtpPaste}
-                  disabled={isLoading}
-                  className="aspect-[4/5] w-full rounded-xl border border-[var(--ux-border)] bg-[var(--ux-surface)] text-center text-xl font-semibold text-[var(--ux-ink)] focus:border-[var(--ux-brand)] focus:outline-none focus:ring-4 focus:ring-[var(--ux-notes-bg)] disabled:opacity-50"
-                />
+                <React.Fragment key={index}>
+                  {index === split && <span aria-hidden="true" className="shrink-0 text-xl font-semibold text-[var(--ux-border)]">–</span>}
+                  <input
+                    ref={(el) => { otpRefs.current[index] = el; }}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                    aria-label={`Digit ${index + 1} of ${EMAIL_OTP_LENGTH}`}
+                    maxLength={index === 0 ? EMAIL_OTP_LENGTH : 2}
+                    value={otp[index]}
+                    onChange={(e) => handleOtpChange(index, e.target.value)}
+                    onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                    onPaste={(e) => handleOtpPaste(index, e)}
+                    onFocus={(e) => e.currentTarget.select()}
+                    disabled={isLoading}
+                    className={`h-14 w-full min-w-0 max-w-[60px] rounded-2xl border-2 text-center text-2xl font-semibold tabular-nums text-[var(--ux-ink)] caret-[var(--ux-brand)] transition-colors focus:border-[var(--ux-brand)] focus:outline-none focus:ring-4 focus:ring-[var(--ux-notes-bg)] disabled:opacity-50 motion-reduce:transition-none sm:h-16 ${
+                      otp[index] ? 'border-[var(--ux-notes-ink)]/40 bg-[var(--ux-notes-bg)]' : 'border-[var(--ux-border)] bg-[var(--ux-surface)]'
+                    }`}
+                  />
+                </React.Fragment>
               ))}
             </div>
+            <p className="m-0 mt-3 text-sm text-[var(--ux-muted)]">Can’t find it? Check your spam or promotions folder, or paste the code into the first box.</p>
           </fieldset>
           {errorBox}
           <button type="submit" disabled={isSubmitDisabled} className={PRIMARY}>
             {isLoading ? <><LoaderCircle className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />Checking…</> : 'Verify and continue'}
           </button>
         </form>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <button type="button" onClick={() => { setAuthStep('signup'); setOtpToken(''); setError(null); }} className={`inline-flex items-center gap-1.5 rounded-full font-medium text-[var(--ux-muted)] hover:text-[var(--ux-ink)] ${FOCUS}`}>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ux-border)] pt-5 text-sm">
+          <button type="button" onClick={() => { setAuthStep('signup'); setOtp(emptyOtp()); setError(null); }} className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-1 font-medium text-[var(--ux-muted)] hover:text-[var(--ux-ink)] ${FOCUS}`}>
             <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Use a different email
           </button>
-          <button type="button" disabled={isResending || resendCooldown > 0} onClick={() => void handleResendCode()} className={`rounded-full font-semibold text-[var(--ux-brand)] hover:underline disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`}>
-            {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+          <button type="button" disabled={isResending || resendCooldown > 0} onClick={() => void handleResendCode()} className={`inline-flex min-h-[44px] items-center rounded-full px-1 font-semibold text-[var(--ux-brand)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60 ${FOCUS}`}>
+            {isResending ? 'Sending…' : resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
           </button>
         </div>
       </div>
