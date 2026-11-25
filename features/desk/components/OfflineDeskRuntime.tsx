@@ -11,6 +11,7 @@ import {
   resolveOfflineDeskRoute,
   type BrowserLocation,
 } from '../storage/offlineRoute';
+import { HomeSkeleton, LibrarySkeleton, PageSkeleton, WorkspaceSkeleton } from '@/components/ds/skeleton';
 
 /**
  * Data-free Desk entry: resolves runtime-created local workspace IDs from the browser location and
@@ -33,14 +34,14 @@ export function OfflineDeskRuntime() {
   const navigate = useCallback((url: string) => navigatorRef.current?.navigate(url), []);
 
   if (!location) {
-    return <p role="status" className="mx-auto max-w-5xl px-4 py-8 text-sm text-[var(--ux-muted)]">Opening notes…</p>;
+    return <PageSkeleton label="Opening your notes…" />;
   }
 
   const route = resolveOfflineDeskRoute(location.pathname, location.search);
 
   return (
     <main className="flex flex-1 flex-col text-[var(--ux-ink)]">
-      <DeskStorageProvider mode="local" navigate={navigate}>
+      <DeskStorageProvider mode="local" navigate={navigate} fallback={route.kind === 'workspace' ? <WorkspaceSkeleton /> : route.kind === 'library' ? <LibrarySkeleton /> : <HomeSkeleton />}>
         {route.kind === 'workspace' ? (
           <NoteWorkspaceController key={route.workspaceId} workspaceId={route.workspaceId} requestedTab={route.tab} />
         ) : route.kind === 'landing' ? (

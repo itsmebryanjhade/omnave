@@ -14,6 +14,7 @@ import { pruneSelection, toggleSelection } from '../portable/portableUi';
 import { KIND_LABEL, libraryKind, libraryTotals, plural, relativeAge, type HomeKind } from '../homeModel';
 import { Card, Chip, EmptyPreview, FilterChips, FOCUS_RING, IconWell, PageHeader, StatCard, StatGrid, TableCard, TableRow, type Tone } from '../../../components/ds/dashboard';
 import { PILL_GHOST, PILL_PRIMARY, PILL_SECONDARY } from '@/components/ds/buttons';
+import { LibraryRowsSkeleton, StatBones } from '@/components/ds/skeleton';
 import { PortableExportControls } from './PortableExportControls';
 import { AccountTransferPanel } from './AccountTransferPanel';
 import { PortableImportPanel } from './PortableImportPanel';
@@ -117,6 +118,7 @@ export function LocalLibraryView() {
         )}
       />
 
+      {!entries && !error && <StatBones />}
       {totals && (
         <div className="ds-rise">
         <StatGrid label="Library overview">
@@ -164,7 +166,7 @@ export function LocalLibraryView() {
             <button type="button" onClick={() => { setError(null); reload(); }} className={PILL_SECONDARY}>Retry</button>
           </div>
         ) : entries === null ? (
-          <p role="status" className="m-0 border-t border-[var(--ux-border)] px-5 py-8 text-sm text-[var(--ux-muted)]">Opening your Library&hellip;</p>
+          <div role="status" aria-busy="true"><span className="sr-only">Loading your Library…</span><LibraryRowsSkeleton rows={4} /></div>
         ) : visible.length === 0 && filtering ? (
           <div className="flex flex-col items-center gap-3 border-t border-[var(--ux-border)] px-5 py-12 text-center">
             <Search className="h-6 w-6 text-[var(--ux-muted)]" aria-hidden="true" />

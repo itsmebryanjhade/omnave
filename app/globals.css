@@ -197,6 +197,13 @@ html[data-boot-splash="done"] .boot-splash { display: none; }
   .ds-rise { animation: none; }
 }
 
+/* Loading skeletons (components/ds/skeleton.tsx): soft border-coloured shapes that pulse; still for reduced motion. */
+@keyframes ds-skeleton { 50% { opacity: 0.45; } }
+.ds-skeleton { background: var(--ux-border); animation: ds-skeleton 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ds-skeleton { animation: none; }
+}
+
 /* Landing: rows of feature previews that drift sideways forever (two copies, so -50% loops seamlessly). */
 @keyframes landing-marquee { to { transform: translateX(-50%); } }
 .landing-marquee { animation: landing-marquee var(--marquee-duration, 50s) linear infinite; }

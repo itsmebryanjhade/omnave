@@ -8,6 +8,7 @@ import { MarkdownNoteEditor } from './MarkdownNoteEditor';
 import { useNoteAutosave } from '../useNoteAutosave';
 import type { SummaryStorage } from '../storage/summaryStorage';
 import type { ManualSummary, ManualSummaryView, NoteSource } from '../types';
+import { PanelSkeleton } from '@/components/ds/skeleton';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ux-brand)]';
 const secondary = `inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full border border-[var(--ux-border)] bg-[var(--ux-surface)] px-5 text-sm font-semibold text-[var(--ux-ink)] hover:bg-[var(--ux-canvas)] disabled:opacity-60 ${FOCUS}`;
@@ -95,7 +96,7 @@ export function ManualSummaryPanel({ storage, workspaceId, renderRegeneration }:
       </div>
     );
   }
-  if (summary === undefined) return <p role="status" className="p-6 text-sm text-[var(--ux-muted)]">Opening summary&hellip;</p>;
+  if (summary === undefined) return <PanelSkeleton label="Loading your summary…" tint="bg-[var(--ux-summary-bg)]" />;
 
   if (summary === null) {
     return (

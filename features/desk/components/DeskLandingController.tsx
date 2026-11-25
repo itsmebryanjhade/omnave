@@ -14,8 +14,9 @@ import type { ActivityRecord } from '../storage/localActivity';
 import { libraryTotals, reviewCandidate, type LibraryTotals, type ReviewCandidate } from '../homeModel';
 import { useImportService } from '../import/useImportService';
 import { readLocalStudyProfile, type StudyProfile } from '@/lib/studyProfile';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { NEW_EVENT, newIntent, type NewIntent } from '@/lib/navigation/appNavigation';
+import { HomeSkeleton } from '@/components/ds/skeleton';
 
 export function DeskLandingController() {
   const { mode, notes, navigate } = useDeskStorage();
@@ -141,10 +142,7 @@ export function DeskLandingController() {
 
   if (isLoading) {
     return (
-      <div className="w-full py-16 flex flex-col items-center justify-center min-h-[50vh] text-[var(--ux-muted)] gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-[var(--ux-brand)] motion-reduce:animate-none" aria-hidden="true" />
-        <span className="text-sm">Loading Study Desk...</span>
-      </div>
+      <HomeSkeleton />
     );
   }
 

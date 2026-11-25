@@ -31,6 +31,7 @@ import { WorkspaceSources } from './WorkspaceSources';
 import { RegenerationPanel } from './RegenerationPanel';
 import type { ArtifactSource } from '../generation/artifactSource';
 import type { StudyKind } from '../generation/model';
+import { WorkspaceSkeleton } from '@/components/ds/skeleton';
 
 interface NoteWorkspaceInnerProps {
   workspace: WorkspaceDetail & { note: NoteSource };
@@ -316,10 +317,7 @@ export function NoteWorkspaceController({
 
   if (isLoading) {
     return (
-      <div className="w-full max-w-5xl mx-auto px-4 py-24 flex flex-col items-center justify-center text-[var(--ux-muted)] gap-3 min-h-[50vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-[var(--ux-brand)] motion-reduce:animate-none" aria-hidden="true" />
-        <span className="text-sm">Loading workspace...</span>
-      </div>
+      <WorkspaceSkeleton />
     );
   }
 

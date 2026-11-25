@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import { NoteWorkspaceController } from '@/features/desk/components/NoteWorkspaceController';
 import { DeskStorageProvider } from '@/features/desk/storage/DeskStorageProvider';
 import { resolveDeskStorageMode } from '@/features/desk/storage/mode';
+import { WorkspaceSkeleton } from '@/components/ds/skeleton';
 
 interface WorkspacePageProps {
   params: Promise<{
@@ -26,7 +27,7 @@ export default async function WorkspacePage({ params, searchParams }: WorkspaceP
 
   return (
     <main className="flex flex-1 flex-col text-[var(--ux-ink)]">
-      <DeskStorageProvider key={mode} mode={mode}>
+      <DeskStorageProvider key={mode} mode={mode} fallback={<WorkspaceSkeleton />}>
         <NoteWorkspaceController key={workspaceId} workspaceId={workspaceId} requestedTab={requestedTab} />
       </DeskStorageProvider>
     </main>

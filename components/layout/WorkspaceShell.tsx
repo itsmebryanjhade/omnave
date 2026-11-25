@@ -9,6 +9,7 @@ import DesktopSidebar from '../navigation/DesktopSidebar';
 import { PAGE_CONTAINER } from './pageContainer';
 import { pageProvidesHeader } from '@/lib/navigation/appNavigation';
 import { useAssessmentGuard } from '@/context/AssessmentContext';
+import { PageSkeleton } from '@/components/ds/skeleton';
 
 export default function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '';
@@ -85,9 +86,7 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
         >
           <React.Suspense
             fallback={
-              <div className="flex-1 w-full flex items-center justify-center min-h-[300px]">
-                <div className="animate-spin w-8 h-8 border-4 border-[#6949a8] border-t-transparent rounded-full" />
-              </div>
+              <PageSkeleton />
             }
           >
             {children}

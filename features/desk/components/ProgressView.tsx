@@ -8,6 +8,7 @@ import { currentStreak, plural } from '../homeModel';
 import { activityBars, bestStreak, quizAverage, rangeSummary, ratingBreakdown, recentDays } from '../progressModel';
 import { Card, EmptyPreview, FilterChips, PageHeader, StatCard, StatGrid, TableCard, TableRow, TONE, type Tone } from '../../../components/ds/dashboard';
 import { PILL_PRIMARY } from '@/components/ds/buttons';
+import { ProgressSkeleton } from '@/components/ds/skeleton';
 
 type Range = '7' | '30';
 const RANGES: readonly { key: Range; label: string }[] = [{ key: '7', label: '7 days' }, { key: '30', label: '30 days' }];
@@ -50,7 +51,7 @@ export function ProgressView({ now = new Date() }: { now?: Date }) {
   );
 
   if (failed) return <div className="w-full space-y-6 text-[var(--ux-ink)]">{header}<Card><p role="alert" className="m-0 text-sm">Your study records on this device could not be opened. Reload the page to try again.</p></Card></div>;
-  if (!records) return <div className="w-full space-y-6 text-[var(--ux-ink)]">{header}<p role="status" className="m-0 text-sm text-[var(--ux-muted)]">Opening your study records&hellip;</p></div>;
+  if (!records) return <div className="w-full space-y-6 text-[var(--ux-ink)]">{header}<ProgressSkeleton header={false} /></div>;
 
   if (records.length === 0) {
     return (

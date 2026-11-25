@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import { LocalLibraryView } from '@/features/desk/components/LocalLibraryView';
 import { DeskStorageProvider } from '@/features/desk/storage/DeskStorageProvider';
+import { LibrarySkeleton } from '@/components/ds/skeleton';
 
 export const metadata: Metadata = {
   title: 'Library on this device - Omnave',
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default function LocalLibraryPage() {
   return (
     <main className="text-[var(--ux-ink)]">
-      <DeskStorageProvider mode="local">
+      <DeskStorageProvider mode="local" fallback={<LibrarySkeleton />}>
         <LocalLibraryView />
       </DeskStorageProvider>
     </main>

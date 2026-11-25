@@ -6,12 +6,15 @@ import { createNoteWorkspace, getWorkspace, listRecentWorkspaces, saveNote } fro
 import { getOrCreateLocalLibraryId, openLocalNotes } from './localNotes';
 import { createDeskStorage, type DeskStorage, type DeskStorageMode } from './noteStorage';
 import { DESK_STORAGE_MODE_EVENT } from './mode';
+import { PageSkeleton } from '@/components/ds/skeleton';
 
 const DeskStorageContext = createContext<DeskStorage | null>(null);
 const hostedNotes = { createNoteWorkspace, getWorkspace, listRecentWorkspaces, saveNote };
 
-export function DeskStorageProvider({ mode, navigate, children }: {
+export function DeskStorageProvider({ mode, navigate, fallback, children }: {
   mode: DeskStorageMode;
+  /** Shown while this device's notes open: the skeleton of the page being opened. */
+  fallback?: React.ReactNode;
   navigate?: (url: string) => void;
   children: React.ReactNode;
 }) {
@@ -47,7 +50,7 @@ export function DeskStorageProvider({ mode, navigate, children }: {
           <p>{error}</p>
           <button type="button" onClick={() => setAttempt(value => value + 1)} className="min-h-[44px] rounded-lg border border-[var(--ux-border)] bg-[var(--ux-surface)] px-4 text-[var(--ux-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ux-brand)]">Retry opening notes</button>
         </div>
-      ) : <p role="status" className="py-8 text-sm text-[var(--ux-muted)]">Opening notes…</p>}
+      ) : fallback ?? <PageSkeleton label="Opening your notes…" />}
     </>
   );
 }

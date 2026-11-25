@@ -7,6 +7,7 @@ import { ManualQuizAttempt } from './ManualQuizAttempt';
 import { ManualQuizEditor } from './ManualQuizEditor';
 import { validateManualQuiz, type ManualQuiz, type SavedManualQuiz } from '../quizzes/model';
 import { hostedQuizStorage, type QuizStorage } from '../storage/quizStorage';
+import { PanelSkeleton } from '@/components/ds/skeleton';
 
 interface ManualQuizFlowProps {
   renderRegeneration?: (quiz:SavedManualQuiz,onBack:()=>void,onUpdated:(quiz:SavedManualQuiz)=>void)=>React.ReactNode;
@@ -148,7 +149,7 @@ export function ManualQuizFlow({ onBack, backLabel = 'Back to Study Desk', works
     }
   };
 
-  if (isLoading) return <p role="status" className="w-full px-4 py-8 text-sm text-[var(--ux-muted)]">Loading saved quiz…</p>;
+  if (isLoading) return <PanelSkeleton label="Loading your quiz…" tint="bg-[var(--ux-quiz-bg)]" />;
   if (loadError) return (
     <div className="w-full space-y-3 py-8" role="alert">
       <p className="text-sm text-rose-800">{loadError}</p>
