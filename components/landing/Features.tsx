@@ -170,7 +170,7 @@ export function Features() {
   const reduce = useReducedMotion();
   return (
     <section id="features" aria-labelledby="features-title" className="scroll-mt-24 bg-[var(--ux-surface)] py-20 sm:py-24">
-      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+      <div className="mx-auto w-full max-w-6xl xl:max-w-[min(72rem,76vw)] px-5 sm:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <p className="m-0 text-sm font-semibold text-[var(--ux-brand)]">Features</p>
           <h2 id="features-title" className="m-0 mt-2 text-balance text-3xl font-semibold tracking-tight text-[var(--ux-ink)] sm:text-4xl">Everything you need to study, in one calm place</h2>

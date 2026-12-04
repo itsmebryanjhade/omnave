@@ -63,7 +63,7 @@ export function LandingNav({ onSignIn, onSignUp }: { onSignIn: () => void; onSig
 
   return (
     <header className="sticky top-0 z-50 px-3 pt-3 sm:px-5" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}>
-      <div ref={shell} className="relative mx-auto max-w-6xl">
+      <div ref={shell} className="relative mx-auto max-w-6xl xl:max-w-[min(72rem,76vw)]">
         <nav
           aria-label="Main"
           className={`relative flex items-center gap-2 overflow-hidden rounded-full border bg-[var(--ux-surface)]/80 pl-4 pr-2 backdrop-blur-xl transition-[height,box-shadow,border-color] duration-300 motion-reduce:transition-none sm:pl-5 ${scrolled ? 'h-14 border-[var(--ux-border)] shadow-[0_10px_30px_rgba(40,28,70,0.10)]' : 'h-16 border-transparent'}`}

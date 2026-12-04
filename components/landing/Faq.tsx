@@ -21,7 +21,7 @@ export function Faq() {
   const id = useId();
 
   return (
-    <section id="faq" aria-labelledby="faq-title" className="mx-auto w-full max-w-6xl scroll-mt-24 px-5 pb-20 sm:px-8 sm:pb-24">
+    <section id="faq" aria-labelledby="faq-title" className="mx-auto w-full max-w-6xl xl:max-w-[min(72rem,76vw)] scroll-mt-24 px-5 pb-20 sm:px-8 sm:pb-24">
       <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
         <div className="lg:sticky lg:top-28 lg:self-start">
           <p className="m-0 text-sm font-semibold text-[var(--ux-brand)]">FAQ</p>

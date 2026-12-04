@@ -72,7 +72,7 @@ export function InstallSection({ onInstall, installed }: { onInstall: () => void
   const current = PLATFORMS.find((p) => p.key === platform)!;
 
   return (
-    <section id="install" aria-labelledby="install-title" className="mx-auto scroll-mt-24 w-full max-w-6xl px-5 pb-20 sm:px-8 sm:pb-24">
+    <section id="install" aria-labelledby="install-title" className="mx-auto scroll-mt-24 w-full max-w-6xl xl:max-w-[min(72rem,76vw)] px-5 pb-20 sm:px-8 sm:pb-24">
       <div className="relative isolate grid items-center gap-10 overflow-hidden rounded-[36px] border border-[var(--ux-border)] bg-[var(--ux-surface)] p-5 sm:p-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div aria-hidden="true" className="absolute -right-24 -top-24 -z-10 h-80 w-80 rounded-full bg-[var(--ux-import-bg)] blur-3xl" />
         <div>

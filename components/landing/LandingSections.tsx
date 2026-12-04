@@ -84,13 +84,13 @@ export function Hero({ onSignUp }: { onSignUp: () => void }) {
   return (
     <div className="relative isolate">
       <HeroBackdrop />
-      <section aria-labelledby="hero-title" className="mx-auto grid w-full max-w-7xl items-center gap-12 px-5 pb-10 pt-12 sm:px-8 sm:pt-16 lg:grid-cols-[1.2fr_1fr] lg:gap-14 lg:pb-14 lg:pt-20">
+      <section aria-labelledby="hero-title" className="mx-auto grid w-full max-w-7xl lg:max-w-[min(80rem,84vw)] items-center gap-12 px-5 pb-10 pt-12 sm:px-8 sm:pt-16 lg:grid-cols-[1.2fr_1fr] lg:gap-14 lg:pb-14 lg:pt-20">
         {/* min-w-0: a long rotating word must never widen the column past the screen. */}
         <div className="min-w-0">
           <motion.p {...fade(0)} className="m-0 inline-flex items-center gap-2 rounded-full border border-[var(--ux-border)] bg-[var(--ux-surface)]/80 px-3 py-1.5 text-sm font-medium text-[var(--ux-ink)] backdrop-blur">
             <Sparkles className="h-4 w-4 text-[var(--ux-brand)]" aria-hidden="true" /> Free study workspace for students
           </motion.p>
-          <motion.h1 {...fade(0.05)} id="hero-title" className="m-0 mt-6 text-[34px] font-semibold leading-[1.18] tracking-tight text-[var(--ux-ink)] min-[400px]:text-[38px] sm:text-[56px] lg:text-[48px] xl:text-[54px]">
+          <motion.h1 {...fade(0.05)} id="hero-title" className="m-0 mt-6 text-[34px] font-semibold leading-[1.18] tracking-tight text-[var(--ux-ink)] min-[400px]:text-[38px] sm:text-[56px] lg:text-[clamp(40px,3.5vw,54px)]">
             <span className="sr-only">Turn your notes into flashcards, practice quizzes and summaries that stick.</span>
             <span aria-hidden="true">Turn your notes into</span>
             <br aria-hidden="true" />

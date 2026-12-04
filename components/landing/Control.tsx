@@ -74,7 +74,7 @@ const PROMISES = [
 export function Control() {
   const reduce = useReducedMotion();
   return (
-    <section aria-labelledby="control-title" className="mx-auto w-full max-w-6xl px-5 py-20 sm:px-8 sm:py-24">
+    <section aria-labelledby="control-title" className="mx-auto w-full max-w-6xl xl:max-w-[min(72rem,76vw)] px-5 py-20 sm:px-8 sm:py-24">
       <div className="relative isolate overflow-hidden rounded-[36px] bg-[var(--ux-ink)] p-8 text-white sm:p-12">
         <div aria-hidden="true" className="absolute -left-24 -top-24 -z-10 h-80 w-80 rounded-full bg-[var(--ux-brand)] opacity-40 blur-3xl" />
         <div aria-hidden="true" className="absolute -bottom-32 right-0 -z-10 h-80 w-80 rounded-full bg-[var(--ux-cards-ink)] opacity-20 blur-3xl" />

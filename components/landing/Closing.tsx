@@ -7,7 +7,7 @@ import { ArrowRight, Check, Flame, Layers } from 'lucide-react';
 import { OmnaveLogo } from '@/components/brand/OmnaveLogo';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ux-brand)] focus-visible:ring-offset-2';
-const CONTAINER = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
+const CONTAINER = 'mx-auto w-full max-w-6xl xl:max-w-[min(72rem,76vw)] px-5 sm:px-8';
 
 /** A small study moment floating around the headline (decorative sample UI). */
 function Floater({ className, delay, children }: { className: string; delay: number; children: React.ReactNode }) {

@@ -139,7 +139,7 @@ export function HowItWorks() {
   const step = STEPS[active];
 
   return (
-    <section id="how-it-works" aria-labelledby="how-title" className="mx-auto w-full max-w-6xl scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
+    <section id="how-it-works" aria-labelledby="how-title" className="mx-auto w-full max-w-6xl xl:max-w-[min(72rem,76vw)] scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
       <div className="mx-auto max-w-2xl text-center">
         <p className="m-0 text-sm font-semibold text-[var(--ux-brand)]">How it works</p>
         <h2 id="how-title" className="m-0 mt-2 text-balance text-3xl font-semibold tracking-tight text-[var(--ux-ink)] sm:text-4xl">From notes to knowledge in three steps</h2>
