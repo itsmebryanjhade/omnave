@@ -1,4 +1,11 @@
+import type { Metadata } from 'next';
 import { StaticInfoPage } from '@/components/StaticInfoPage';
+
+export const metadata: Metadata = {
+  title: 'Terms of use - Omnave',
+  description: 'The terms for using Omnave, including generated content, accounts, plan limits and availability.',
+  alternates: { canonical: '/terms' },
+};
 
 export default function TermsPage() {
   return <StaticInfoPage title="Terms of use" updated="October 4, 2026">

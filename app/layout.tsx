@@ -19,10 +19,14 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { NavigationProvider } from "@/context/NavigationContext";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import { BootSplash } from "@/components/BootSplash";
+import { OG_IMAGE, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Omnave",
   description: "Your study workspace: notes, flashcards and practice quizzes, saved on your device.",
+  openGraph: { type: "website", siteName: "Omnave", images: [OG_IMAGE] },
+  twitter: { card: "summary_large_image", images: [OG_IMAGE.url] },
   // The tab gets the transparent, enlarged favicon; the phone app icon (dark tile) is only for home screens.
   icons: {
     icon: [{ url: '/favicon.ico', sizes: 'any' }, { url: '/favicon.svg', type: 'image/svg+xml' }],

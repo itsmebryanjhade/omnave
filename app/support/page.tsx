@@ -1,5 +1,12 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { StaticInfoPage } from '@/components/StaticInfoPage';
+
+export const metadata: Metadata = {
+  title: 'Help and support - Omnave',
+  description: 'Get help with Omnave: upload problems, processing failures, offline study and your account.',
+  alternates: { canonical: '/support' },
+};
 
 export default function SupportPage() {
   return <StaticInfoPage title="Help and support" updated="October 4, 2026">

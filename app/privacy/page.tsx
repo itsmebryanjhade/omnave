@@ -1,4 +1,11 @@
+import type { Metadata } from 'next';
 import { StaticInfoPage } from '@/components/StaticInfoPage';
+
+export const metadata: Metadata = {
+  title: 'Privacy policy - Omnave',
+  description: 'How Omnave handles your account, study materials, Google sign-in and AI processing, and how to delete your data.',
+  alternates: { canonical: '/privacy' },
+};
 
 export default function PrivacyPage() {
   return <StaticInfoPage title="Privacy policy" updated="November 28, 2026">
