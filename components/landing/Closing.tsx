@@ -95,7 +95,10 @@ export function LandingFooter({ onSignIn, onSignUp }: { onSignIn: () => void; on
         </nav>
       </div>
       <div className="border-t border-[var(--ux-border)]">
-        <p className={`${CONTAINER} m-0 py-5 text-sm text-[var(--ux-muted)]`}>© {new Date().getFullYear()} Omnave</p>
+        <p className={`${CONTAINER} m-0 py-5 text-sm text-[var(--ux-muted)]`}>
+          © {new Date().getFullYear()} Omnave · Built by{' '}
+          <a href="https://bryanjhadeebuan.sanx.dev" className={`${LINK} font-medium underline underline-offset-4`}>Bryan Jhade Ebuan</a>
+        </p>
       </div>
     </footer>
   );
