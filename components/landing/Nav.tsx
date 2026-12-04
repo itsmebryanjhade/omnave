@@ -70,7 +70,7 @@ export function LandingNav({ onSignIn, onSignUp }: { onSignIn: () => void; onSig
         >
           <Link href="/" aria-label="Omnave home" className={`shrink-0 rounded-xl ${FOCUS}`}><OmnaveLogo size={30} /></Link>
 
-          <ul className="m-0 ml-4 hidden items-center gap-1 p-0 md:flex">
+          <ul className="m-0 ml-4 hidden items-center gap-1 p-0 lg:flex">
             {LINKS.map(([label, href]) => (
               <li key={href} className="relative list-none">
                 {active === href && (
@@ -79,7 +79,7 @@ export function LandingNav({ onSignIn, onSignUp }: { onSignIn: () => void; onSig
                 <a
                   href={href}
                   aria-current={active === href ? 'location' : undefined}
-                  className={`relative block rounded-full px-3.5 py-2 text-sm font-medium transition-colors motion-reduce:transition-none ${FOCUS} ${active === href ? 'text-[var(--ux-notes-ink)]' : 'text-[var(--ux-muted)] hover:text-[var(--ux-ink)]'}`}
+                  className={`relative block whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition-colors motion-reduce:transition-none ${FOCUS} ${active === href ? 'text-[var(--ux-notes-ink)]' : 'text-[var(--ux-muted)] hover:text-[var(--ux-ink)]'}`}
                 >
                   {label}
                 </a>
@@ -88,8 +88,8 @@ export function LandingNav({ onSignIn, onSignUp }: { onSignIn: () => void; onSig
           </ul>
 
           <span className="flex-1" />
-          <button type="button" onClick={onSignIn} className={`hidden min-h-[44px] rounded-full px-4 text-sm font-semibold text-[var(--ux-ink)] hover:bg-[var(--ux-canvas)] sm:block ${FOCUS}`}>Sign in</button>
-          <button type="button" onClick={onSignUp} className={`hidden min-h-[44px] items-center gap-1.5 rounded-full bg-[var(--ux-brand)] px-5 text-sm font-semibold text-white transition-transform hover:-translate-y-px hover:bg-[var(--ux-brand-hover)] motion-reduce:transform-none sm:inline-flex ${FOCUS}`}>
+          <button type="button" onClick={onSignIn} className={`hidden min-h-[44px] whitespace-nowrap rounded-full px-4 text-sm font-semibold text-[var(--ux-ink)] hover:bg-[var(--ux-canvas)] sm:block ${FOCUS}`}>Sign in</button>
+          <button type="button" onClick={onSignUp} className={`hidden min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--ux-brand)] px-5 text-sm font-semibold text-white transition-transform hover:-translate-y-px hover:bg-[var(--ux-brand-hover)] motion-reduce:transform-none sm:inline-flex ${FOCUS}`}>
             Create free account <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
@@ -99,7 +99,7 @@ export function LandingNav({ onSignIn, onSignUp }: { onSignIn: () => void; onSig
             aria-expanded={menuOpen}
             aria-controls="landing-menu"
             onClick={() => setMenuOpen((open) => !open)}
-            className={`flex h-11 w-11 items-center justify-center rounded-full text-[var(--ux-ink)] hover:bg-[var(--ux-canvas)] md:hidden ${FOCUS}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-full text-[var(--ux-ink)] hover:bg-[var(--ux-canvas)] lg:hidden ${FOCUS}`}
           >
             {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
           </button>
@@ -116,7 +116,7 @@ export function LandingNav({ onSignIn, onSignUp }: { onSignIn: () => void; onSig
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduce ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
               transition={{ duration: 0.18 }}
-              className="absolute inset-x-0 top-[calc(100%+8px)] rounded-3xl border border-[var(--ux-border)] bg-[var(--ux-surface)] p-3 shadow-[0_18px_40px_rgba(40,28,70,0.16)] md:hidden"
+              className="absolute inset-x-0 top-[calc(100%+8px)] rounded-3xl border border-[var(--ux-border)] bg-[var(--ux-surface)] p-3 shadow-[0_18px_40px_rgba(40,28,70,0.16)] lg:hidden"
             >
               <ul className="m-0 p-0">
                 {LINKS.map(([label, href]) => (
